@@ -20,7 +20,7 @@ def gh(*args):
     return subprocess.check_output(["gh", *args, "--repo", REPO], text=True).strip()
 
 
-def read_artifact(url, destination, image_hash=None):
+def read_artifact(url, destination):
     if urllib.parse.urlsplit(url).scheme != "https":
         raise ValueError("Expected an HTTPS artifact source")
     digest = hashlib.sha256()
@@ -28,39 +28,43 @@ def read_artifact(url, destination, image_hash=None):
     with urllib.request.urlopen(req, timeout=120) as response, destination.open("wb") as out:
         while chunk := response.read(4 * 1024 * 1024):
             digest.update(chunk)
-            if image_hash is not None:
-                image_hash.update(chunk)
             out.write(chunk)
     return digest.hexdigest()
 
 
-if gh("release", "view", TAG, "--json", "isDraft", "--jq", ".isDraft") != "true":
+def hashes(path):
+    return {name: digest for digest, name in (line.split() for line in path.read_text().splitlines())}
+
+
+release = json.loads(gh("release", "view", TAG, "--json", "isDraft,assets"))
+if not release["isDraft"]:
     raise SystemExit("Create the draft release before uploading")
 sources = json.loads(os.environ.pop("CONTEXT_OS_RELEASE_SOURCES"))
-parts = [f"{IMAGE}.part{i:02d}" for i in range(5)]
-if set(sources) != set(parts + [PACKAGE]):
-    raise SystemExit("Expected the five image parts and Arch package")
 manifest = ROOT / "releases" / "0.1.0.sha256"
-expected = {name: digest for digest, name in (line.split() for line in manifest.read_text().splitlines())}
+part_manifest = ROOT / "releases" / "0.1.0.parts.sha256"
+
+expected = hashes(manifest)
+parts = hashes(part_manifest)
+if set(sources) != set(parts) | {PACKAGE}:
+    raise SystemExit("Expected the five image parts and Arch package")
+# The REST response includes the digest GitHub computed from the uploaded bytes.
+api_path = f"repos/{REPO}/releases/tags/{TAG}"
+metadata = json.loads(subprocess.check_output(["gh", "api", api_path], text=True))
+uploaded = {asset["name"]: asset.get("digest") for asset in metadata["assets"]
+            if asset["state"] == "uploaded"}
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
-    image_hash = hashlib.sha256()
-    checksums = []
-    for name in parts:
+    # Small asset URLs expire first. Completed uploads can be reused on retry.
+    for name, digest in [(PACKAGE, expected[PACKAGE]), *parts.items()]:
+        if uploaded.get(name) == "sha256:" + digest:
+            continue
         path = tmp / name
-        digest = read_artifact(sources[name]["url"], path, image_hash)
-        if digest != sources[name]["sha256"]:
+        if read_artifact(sources[name]["url"], path) != digest:
             raise ValueError(f"Checksum mismatch for {name}")
-        checksums.append(f"{digest}  {name}\n")
         gh("release", "upload", TAG, str(path), "--clobber")
         path.unlink()
-    if image_hash.hexdigest() != expected[IMAGE]:
-        raise ValueError("Assembled image differs from the tested build")
-    pkg = tmp / PACKAGE
-    if read_artifact(sources[PACKAGE]["url"], pkg) != expected[PACKAGE]:
-        raise ValueError("Unexpected Arch package")
-    (tmp / "PARTS.sha256").write_text("".join(checksums))
     shutil.copyfile(manifest, tmp / "SHA256SUMS")
-    files = [pkg, tmp / "PARTS.sha256", tmp / "SHA256SUMS", ROOT / "bin" / "fetch-image",
+    shutil.copyfile(part_manifest, tmp / "PARTS.sha256")
+    files = [tmp / "PARTS.sha256", tmp / "SHA256SUMS", ROOT / "bin" / "fetch-image",
              ROOT / "bin" / "run-vm", ROOT / "NOTICE.txt"]
     gh("release", "upload", TAG, *(str(p) for p in files), "--clobber")
