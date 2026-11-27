@@ -36,7 +36,7 @@ def hashes(path):
     return {name: digest for digest, name in (line.split() for line in path.read_text().splitlines())}
 
 
-release = json.loads(gh("release", "view", TAG, "--json", "isDraft,assets"))
+release = json.loads(gh("release", "view", TAG, "--json", "isDraft,apiUrl"))
 if not release["isDraft"]:
     raise SystemExit("Create the draft release before uploading")
 sources = json.loads(os.environ.pop("CONTEXT_OS_RELEASE_SOURCES"))
@@ -48,7 +48,7 @@ parts = hashes(part_manifest)
 if set(sources) != set(parts) | {PACKAGE}:
     raise SystemExit("Expected the five image parts and Arch package")
 # The REST response includes the digest GitHub computed from the uploaded bytes.
-api_path = f"repos/{REPO}/releases/tags/{TAG}"
+api_path = release["apiUrl"]
 metadata = json.loads(subprocess.check_output(["gh", "api", api_path], text=True))
 uploaded = {asset["name"]: asset.get("digest") for asset in metadata["assets"]
             if asset["state"] == "uploaded"}
