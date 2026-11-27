@@ -1,0 +1,9 @@
+Context OS 0.1.0
+Research and evaluation distribution
+
+Qwen is licensed under the Qwen RESEARCH LICENSE AGREEMENT, Copyright (c) Alibaba Cloud. All Rights Reserved.
+
+The FASHN human parser inherits the NVIDIA Source Code License for SegFormer.
+The complete model license texts are in /usr/lib/context-os/models/licenses inside the image and context-os/models/licenses in the source tree. The model files are used unmodified.
+
+Omarchy and the Arch Linux packages retain their upstream notices. The compute runtime includes Ubuntu package copyright files under /opt/compute/usr/share/doc. llama.cpp ships its license alongside the model server. The six prepared wardrobe photographs are synthetic. Photo fitting produces a new image from the selected source images.

@@ -1,0 +1,5 @@
+{
+  "name": "llama-b12816-bin-ubuntu-x64.tar.gz",
+  "digest": "sha256:794b1c2814c16b92abe39e798b6fbf649f0e51c473ef469065b94415f4eb4b41",
+  "browser_download_url": "https://github.com/ggml-org/llama.cpp/releases/download/b12816/llama-b12816-bin-ubuntu-x64.tar.gz"
+}

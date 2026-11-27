@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+# Create a model cache on an x86-64 Ubuntu 24.04 builder with Python 3.12.
+root=$(realpath -m "${1:?usage: fetch NEW_CACHE_DIR}")
+[[ ! -e "$root" ]] || { echo "Choose a new cache directory" >&2; exit 1; }
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$root"/{model,fitting/weights/dwpose,parser}
+get() { curl --fail --location --retry 3 "$1" -o "$2"; }
+hf=https://huggingface.co
+get "$hf/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf" "$root/model/planner.gguf"
+get "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["browser_download_url"])' "$here/llama-binary.json")" "$root/model/llama.tgz"
+get "$hf/fashn-ai/fashn-vton-1.5/resolve/7720683168567eb5a2a4c67f15116c6e29c83ded/model.safetensors" "$root/fitting/weights/model.safetensors"
+for file in yolox_l.onnx dw-ll_ucoco_384.onnx; do
+  get "$hf/fashn-ai/DWPose/resolve/548b5df25b84d9f4aac0611dfa1c2a7a12f15571/$file" "$root/fitting/weights/dwpose/$file"
+done
+for file in config.json model.safetensors; do
+  get "$hf/fashn-ai/fashn-human-parser/resolve/1f80c34dbab321c5730dda5c3fea279fd3e97498/$file" "$root/parser/$file"
+done
+git clone --quiet https://github.com/fashn-AI/fashn-vton-1.5.git "$root/fashn-src"
+git -C "$root/fashn-src" checkout --quiet 7c0f10af3f91ad4048fe9729c470a13ef905d25a
+python3.12 -m venv "$root/fitting/.venv"
+pip="$root/fitting/.venv/bin/pip"
+"$pip" install --no-deps --index-url https://download.pytorch.org/whl/cpu torch==2.7.1+cpu torchvision==0.22.1+cpu
+grep -vE '^(torch|torchvision|fashn-vton)==' "$here/fitting-environment.txt" > "$root/python-requirements.txt"
+"$pip" install --no-deps -r "$root/python-requirements.txt"
+"$pip" install --no-deps "$root/fashn-src"
+(cd "$root" && sha256sum -c "$here/fitting-weights.sha256")

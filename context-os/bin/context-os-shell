@@ -1,0 +1,7 @@
+#!/bin/bash
+for i in $(seq 1 35); do
+  if curl -fsS http://127.0.0.1:8271/api/contexts >/dev/null; then break; fi
+  sleep 1
+done
+exec chromium --ozone-platform=wayland --no-first-run --disable-session-crashed-bubble --user-data-dir="$HOME/.local/share/context-chromium" --start-fullscreen --app=http://127.0.0.1:8271/
+

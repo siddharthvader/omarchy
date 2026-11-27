@@ -1,0 +1,29 @@
+[Unit]
+Description=Local outfit fitting service
+Requires=opt-compute.mount
+After=opt-compute.mount
+
+[Service]
+RootDirectory=/opt/compute
+MountAPIVFS=yes
+BindReadOnlyPaths=/usr/lib/context-os/worker:/srv/context-os/code
+User=65534
+Group=65534
+Environment=HOME=/tmp
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=HF_HOME=/opt/parser
+Environment=HF_HUB_OFFLINE=1
+Environment=TRANSFORMERS_OFFLINE=1
+Environment=OMP_NUM_THREADS=6
+Environment=MKL_NUM_THREADS=6
+Environment=OPENBLAS_NUM_THREADS=2
+ExecStart=/usr/bin/python3 /srv/context-os/code/fitting_service.py
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+[Install]
+WantedBy=multi-user.target

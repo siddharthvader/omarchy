@@ -1,0 +1,25 @@
+[Unit]
+Description=Context OS disposable VM broker
+Requires=opt-compute.mount
+After=opt-compute.mount
+Wants=context-model.service
+After=context-model.service
+[Service]
+RootDirectory=/opt/compute
+MountAPIVFS=yes
+BindReadOnlyPaths=/usr/lib/context-os/worker:/srv/context-os/code
+User=65534
+Group=65534
+Environment=HOME=/tmp
+Environment=PYTHONDONTWRITEBYTECODE=1
+SupplementaryGroups=kvm
+ExecStart=/usr/bin/python3 /srv/context-os/code/gateway.py
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+[Install]
+WantedBy=multi-user.target

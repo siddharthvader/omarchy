@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+tag=context-os-v0.1.0
+name=context-os-0.1.0-x86_64.qcow2
+base="https://github.com/siddharthvader/omarchy/releases/download/$tag"
+out=$(realpath -m "${1:-$name}")
+[[ ! -e $out && -d $(dirname "$out") ]] || { echo "Choose a new output path in an existing directory." >&2; exit 1; }
+tmp=$(mktemp -d "$(dirname "$out")/.context-download.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+download() { curl --fail --location --retry 3 --silent --show-error "$base/$1" --output "$1"; }
+download PARTS.sha256
+download NOTICE.txt
+while read -r hash part; do
+  [[ $hash =~ ^[[:xdigit:]]{64}$ && $part =~ ^context-os-0\.1\.0-x86_64\.qcow2\.part[0-9]{2}$ ]]
+  download "$part"
+  printf '%s  %s\n' "$hash" "$part" | sha256sum -c
+  cat "$part" >> "$name"
+  rm "$part"
+done < PARTS.sha256
+printf '%s  %s\n' 512ccf7c41525b5a0339235f017c86bd515faa0178c6d762105ddeca9245419c "$name" | sha256sum -c
+install -m644 NOTICE.txt "$out.NOTICE.txt"
+mv "$name" "$out"
+printf 'Ready to boot %s\n' "$out"

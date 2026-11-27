@@ -1,0 +1,15 @@
+#!/bin/busybox sh
+/bin/busybox mount -t devtmpfs devtmpfs /dev
+exec >/dev/ttyS0 2>&1
+/bin/busybox echo
+/bin/busybox awk -F'|' '
+NR==1 {scope=$1; foot=$2; filter=$3; next}
+{
+  if (scope=="pinned" && $4!="1") next
+  if (foot!="both" && $3!=foot) next
+  if (filter!="all" && $2!=filter) next
+  print "LOOK " $1
+}
+END {print "CONTEXT_WORKER_DONE"}
+' /input
+/bin/busybox reboot -f

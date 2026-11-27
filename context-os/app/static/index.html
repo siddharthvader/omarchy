@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f3ed"><title>Context OS</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body><aside class="rail"><a class="brand" href="/" aria-label="Context OS home"><span class="mark" aria-hidden="true">◉</span>Context OS</a><div class="rail-head"><span>Contexts</span><button id="add" disabled class="plus" title="New context" aria-label="New context">+</button></div><nav id="contexts"></nav><div class="rail-foot"><i></i> Private desktop</div></aside>
+<main><header><div class="path"><span>Contexts</span><em>/</em><strong id="crumb">Workspace</strong></div><div class="tools"><button id="fit-open" disabled>Photo fitting</button><button id="materials" disabled>Materials</button><button id="history" disabled>Activity</button></div></header>
+<div class="page"><div class="headline"><div class="over"><i></i> Personal context</div><h1 id="title">Opening context…</h1><p id="subtitle"></p></div>
+<section id="content" aria-live="polite"></section>
+<section class="composer"><form id="intent"><label for="request">Shape this workspace</label><div class="input-line"><textarea id="request" rows="1" maxlength="700" placeholder="What would you like to see?"></textarea><button id="submit" type="submit" aria-label="Create view">↗</button></div></form><div id="suggestions"></div></section>
+<p id="notice" role="status"></p><section id="fittings"></section></div></main>
+<dialog id="panel"><div class="dialog-header"><h2 id="panel-name"></h2><button id="close-panel" aria-label="Close dialog">×</button></div><div id="panel-body"></div></dialog></body></html>

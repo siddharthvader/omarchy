@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Context OS
+Exec=/usr/bin/context-os-shell
+Terminal=false
+

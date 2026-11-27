@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+# ROOTFS can be a newly bootstrapped minbase or an empty path for a clean build.
+cache=$(realpath "${1:?usage: make-compute CACHE ROOTFS OUTPUT.squashfs}")
+root=$(realpath -m "${2:?}"); out=$(realpath -m "${3:?}")
+here=$(cd "$(dirname "$0")/.." && pwd)
+[[ $EUID == 0 && ! -e $out && $root != / && ! -d $root/srv/context-os ]] || exit 1
+if [[ ! -e $root ]]; then
+  mirror=${UBUNTU_MIRROR:-http://archive.ubuntu.com/ubuntu}
+  mmdebstrap --variant=minbase --include=python3.12,python3-pil,cpio,qemu-system-x86,libgomp1,libgl1,libglib2.0-0t64,libcurl4t64,ca-certificates noble "$root" "deb $mirror noble main universe" "deb $mirror noble-updates main universe"
+fi
+(cd "$cache" && sha256sum -c "$here/models/fitting-weights.sha256" && sha256sum -c "$here/models/model-files.sha256")
+rt="$root/srv/context-os"
+install -d "$rt"/{model/bin,worker,code,fitting/weights/dwpose} "$root/opt/parser/hub/models--fashn-ai--fashn-human-parser/"{refs,snapshots/1f80c34dbab321c5730dda5c3fea279fd3e97498}
+cp "$cache/model/planner.gguf" "$rt/model/"
+tar xzf "$cache/model/llama.tgz" --strip-components=1 -C "$rt/model/bin"
+rsync -a --exclude='__pycache__' --exclude='*.pyc' "$cache/fitting/.venv/" "$rt/fitting/.venv/"
+for file in model.safetensors dwpose/dw-ll_ucoco_384.onnx dwpose/yolox_l.onnx; do
+  cp "$cache/fitting/weights/$file" "$rt/fitting/weights/$file"
+done
+parser="$root/opt/parser/hub/models--fashn-ai--fashn-human-parser"
+printf %s 1f80c34dbab321c5730dda5c3fea279fd3e97498 > "$parser/refs/main"
+cp -L "$cache/parser/"{config.json,model.safetensors} "$parser/snapshots/1f80c34dbab321c5730dda5c3fea279fd3e97498/"
+install -m 0644 "${WORKER_KERNEL:-/boot/vmlinuz-$(uname -r)}" "$rt/worker/kernel"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp"/{bin,proc,dev}
+install -m 0755 "$here/worker/root/init" "$tmp/init"
+install -m 0755 /usr/bin/busybox "$tmp/bin/busybox"
+file /usr/bin/busybox | grep -Eq 'static(-pie link|ally link)ed'
+(cd "$tmp" && find . -print0 | LC_ALL=C sort -z | cpio -0 --quiet -o -H newc | gzip -n -1) > "$rt/worker/root.gz"
+chroot "$root" /srv/context-os/fitting/.venv/bin/python -c 'from fashn_vton import TryOnPipeline; import onnxruntime'
+chroot "$root" /usr/bin/env LD_LIBRARY_PATH=/srv/context-os/model/bin /srv/context-os/model/bin/llama-server --version
+chroot "$root" /usr/bin/dpkg-query -W > "$rt/packages.tsv"
+rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
+install -m 0444 /dev/null "$root/etc/machine-id"
+chown -R 0:0 "$rt" "$root/opt/parser"
+chmod -R a+rX "$rt" "$root/opt/parser"
+mksquashfs "$root" "$out" -noappend -comp zstd -Xcompression-level 2 -processors 4 -no-progress

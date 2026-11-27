@@ -1,0 +1,16 @@
+[Unit]
+Description=Context OS persistent workspace
+RequiresMountsFor=/var/lib/context-os
+Wants=context-broker.service
+After=context-broker.service
+[Service]
+User=omarchy
+StateDirectory=context-os
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /usr/lib/context-os/server.py
+Restart=on-failure
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+state=/var/lib/context-os-machine
+install -d -m 0700 "$state"
+[[ ! -e $state/initialized ]] || exit 0
+umask 077
+credential=${CREDENTIALS_DIRECTORY:-/nonexistent}/context-os.password-hash
+if [[ -s $credential ]]; then
+  hash=$(cat "$credential")
+  [[ $hash == '$6$'* && $hash != *:* && $hash != *$'\n'* ]]
+  printf 'omarchy:%s\n' "$hash" | chpasswd -e
+else
+  openssl rand -base64 32 > "$state/console-password"
+  printf 'omarchy:%s\n' "$(cat "$state/console-password")" | chpasswd
+fi
+touch "$state/initialized"

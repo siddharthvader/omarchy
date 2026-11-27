@@ -1,3 +1,7 @@
+# Context OS for Omarchy
+
+Boot the Context OS desktop and run the outfit demo with the [image and launcher guide](context-os/README.md).
+
 # Omarchy
 
 Omarchy is a beautiful, fun & agentic Linux distribution by DHH.

@@ -1,0 +1,24 @@
+[Unit]
+Description=Local workspace planner
+Requires=opt-compute.mount
+After=opt-compute.mount
+
+[Service]
+RootDirectory=/opt/compute
+MountAPIVFS=yes
+BindReadOnlyPaths=/usr/lib/context-os/worker:/srv/context-os/code
+User=65534
+Group=65534
+Environment=HOME=/tmp
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=LD_LIBRARY_PATH=/srv/context-os/model/bin
+ExecStart=/srv/context-os/model/bin/llama-server -m /srv/context-os/model/planner.gguf -t 4 -c 4096 -np 1 --host 127.0.0.1 --port 8352
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+[Install]
+WantedBy=multi-user.target

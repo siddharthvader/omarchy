@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+image=$(realpath "${1:?usage: run-vm RELEASE.qcow2 INSTANCE_DIRECTORY}")
+instance=$(realpath -m "${2:?}")
+umask 077
+mkdir -p "$instance"
+cd "$instance"
+exec 9>.lock
+flock -n 9 || { echo "This VM is already running." >&2; exit 1; }
+[[ -r /dev/kvm && -w /dev/kvm ]] || { echo "This launcher requires an x86-64 Linux host with KVM access." >&2; exit 1; }
+firmware=${OVMF_DIR:-/usr/share/OVMF}
+if [[ ! -e desktop.qcow2 ]]; then
+  qemu-img create -q -f qcow2 -F qcow2 -b "$image" desktop.qcow2.new
+  mv desktop.qcow2.new desktop.qcow2
+fi
+if [[ ! -e state.raw ]]; then
+  truncate -s 2G state.raw.new
+  mkfs.ext4 -q -L CONTEXTDATA state.raw.new
+  mv state.raw.new state.raw
+fi
+if [[ ! -e firmware.fd ]]; then
+  cp "$firmware/OVMF_VARS_4M.fd" firmware.fd.new
+  mv firmware.fd.new firmware.fd
+fi
+if [[ ! -e access ]]; then ssh-keygen -q -t ed25519 -N '' -C context-os-instance -f access; fi
+if [[ ! -s console-password ]]; then openssl rand -base64 24 > console-password; fi
+hash=$(openssl passwd -6 -stdin < console-password)
+key=$(base64 -w0 access.pub)
+tmpfiles=$(printf 'd /home/omarchy/.ssh 0700 omarchy omarchy -\nf+~ /home/omarchy/.ssh/authorized_keys 0600 omarchy omarchy - %s\n' "$key" | base64 -w0)
+exec qemu-system-x86_64 -name 'Context OS' -machine q35,accel=kvm -cpu host \
+  -smp "${VM_CPUS:-6}" -m "${VM_MEMORY:-14G}" \
+  -drive "if=pflash,format=raw,readonly=on,file=$firmware/OVMF_CODE_4M.fd" \
+  -drive if=pflash,format=raw,file=firmware.fd \
+  -drive if=virtio,format=qcow2,discard=unmap,file=desktop.qcow2 \
+  -drive if=virtio,format=raw,file=state.raw \
+  -device virtio-vga,xres=1440,yres=900 -device qemu-xhci -device usb-tablet \
+  -display "vnc=127.0.0.1:${VNC_DISPLAY:-4}" \
+  -smbios "type=11,value=io.systemd.credential.binary:tmpfiles.extra=$tmpfiles" \
+  -smbios "type=11,value=io.systemd.credential:context-os.password-hash=$hash" \
+  -nic "user,restrict=on,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${SSH_PORT:-2224}-:22" \
+  -monitor unix:monitor.sock,server=on,wait=off -serial file:serial.log

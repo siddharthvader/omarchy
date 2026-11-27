@@ -1,0 +1,22 @@
+pkgname=context-os
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Context OS desktop, outfit workspace and per-request VM broker for Omarchy'
+arch=('any')
+depends=('python' 'chromium' 'curl' 'systemd' 'openssl')
+options=('!strip' '!debug')
+package() {
+  local src="$startdir" lib="$pkgdir/usr/lib/context-os"
+  install -d "$lib/worker" "$lib/models" "$pkgdir/opt/compute"
+  install -m644 "$src"/app/*.py "$lib/"
+  cp -r "$src/app/static" "$lib/"
+  cp -r "$src/models/licenses" "$lib/models/"
+  install -Dm644 /dev/null "$pkgdir/etc/omarchy/quiet-first-login"
+  install -m644 "$src"/worker/*.py "$lib/worker/"
+  install -m644 "$src"/models/*.{json,md,sha256,txt} "$lib/models/"
+  install -Dm755 "$src/bin/context-os-shell" "$pkgdir/usr/bin/context-os-shell"
+  install -Dm755 "$src/bin/first-boot" "$lib/first-boot"
+  install -Dm644 "$src/context-os.desktop" "$pkgdir/etc/xdg/autostart/context-os.desktop"
+  install -d "$pkgdir/usr/lib/systemd/system"
+  install -m644 "$src"/units/* "$pkgdir/usr/lib/systemd/system/"
+}

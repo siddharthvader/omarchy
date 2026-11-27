@@ -1,0 +1,3 @@
+d6cd38286885bc29fa487ea9383f80ffeb95862e7747c630d42c5d3c05bdd35a  fitting/weights/model.safetensors
+724f4ff2439ed61afb86fb8a1951ec39c6220682803b4a8bd4f598cd913b1843  fitting/weights/dwpose/dw-ll_ucoco_384.onnx
+7860ae79de6c89a3c1eb72ae9a2756c0ccfbe04b7791bb5880afabd97855a411  fitting/weights/dwpose/yolox_l.onnx

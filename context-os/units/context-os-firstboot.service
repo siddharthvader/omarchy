@@ -1,0 +1,11 @@
+[Unit]
+Description=Set a unique Context OS console password
+Before=display-manager.service sshd.service
+After=local-fs.target
+ConditionPathExists=!/var/lib/context-os-machine/initialized
+[Service]
+Type=oneshot
+ImportCredential=context-os.password-hash
+ExecStart=/usr/lib/context-os/first-boot
+[Install]
+WantedBy=multi-user.target

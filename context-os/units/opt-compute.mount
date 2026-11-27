@@ -1,0 +1,8 @@
+[Unit]
+Description=Read-only Context OS inference runtime
+Before=context-broker.service context-model.service context-fitting.service
+[Mount]
+What=/usr/lib/context-os/compute.squashfs
+Where=/opt/compute
+Type=squashfs
+Options=ro,loop,nodev,nosuid
