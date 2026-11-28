@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  changes,
+  view,
   contexts,
   yes,
   meta,
@@ -26,7 +28,7 @@ import {
   saveArtifact,
   updateTask,
 } from "./database.mjs";
-import { insist, checkRows, validate } from "./program.mjs";
+import { insist, checkRows, validate, documentFor } from "./program.mjs";
 import { tick, recover, readPhoto, backend, scope } from "./scheduler.mjs";
 
 import {
@@ -302,10 +304,29 @@ const server = createServer(async (req, res) => {
       );
     const path = new URL(req.url, "http://" + host).pathname;
     if (req.method === "GET") {
+      if (path === "/api/events") {
+        res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive"});
+        const notify = () => res.write("data: changed\n\n");
+        notify();
+        changes.on("change", notify);
+        const keepAlive = setInterval(() => res.write(": alive\n\n"), 25000);
+        req.on("close", () => { changes.off("change", notify); clearInterval(keepAlive); });
+        return;
+      }
+      const app = /^\/api\/contexts\/(ctx_[a-f0-9]{32})\/apps\/([a-f0-9]{16})$/.exec(path);
+      if (app) {
+        const d = await transaction(() => detail(app[1]));
+        const cap = d.capabilities.find(c => c.hash === app[2]);
+        insist(cap, "This app is unavailable in this context.");
+        const saved = one("SELECT id FROM p_views WHERE cid=? AND hash=? ORDER BY rowid DESC LIMIT 1", app[1], app[2]);
+        const snapshot = saved ? view(app[1], saved.id) : null;
+        return send(200, { ...d, app: cap, view: snapshot, uiSpecification: snapshot ? documentFor(d.context, snapshot.spec, snapshot.rows) : null });
+      }
+
       if (path === "/api/tools") return send(200, availableTools());
       if (path === "/api/examples") return send(200, examples());
       if (path === "/api/health")
-        return send(200, { version: "0.2.0", backend: backend() });
+        return send(200, { version: "0.3.0", backend: backend() });
       if (path === "/api/contexts")
         return send(
           200,
@@ -370,5 +391,5 @@ const server = createServer(async (req, res) => {
   }
 });
 server.listen(port, "127.0.0.1", () =>
-  console.log("Context OS 0.2 ready on loopback " + port),
+  console.log("Context OS 0.3 ready on loopback " + port),
 );

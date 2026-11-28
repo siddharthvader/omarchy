@@ -1,9 +1,9 @@
 pkgname=context-os-platform
-pkgver=0.2.0
-pkgrel=5
+pkgver=0.3.0
+pkgrel=1
 pkgdesc='Context-first desktop, local capability synthesis and disposable worker scheduler for Omarchy'
 arch=('x86_64')
-depends=('context-os>=0.1.0' 'glibc' 'libstdc++')
+depends=('context-os>=0.1.0-2' 'gtk3' 'python-gobject' 'glibc' 'libstdc++')
 options=('!strip' '!debug')
 backup=('etc/systemd/system/context-os.service')
 package() {
@@ -15,6 +15,9 @@ package() {
   install -d "$pkgdir/usr/share/context-os/capabilities"
   install -m644 "$startdir/capabilities/"*.json "$pkgdir/usr/share/context-os/capabilities/"
   install -m644 "$startdir/examples/"*.json "$pkgdir/usr/share/context-os/examples/"
+  install -Dm644 "$startdir/desktop/context-desktop.lua" "$pkgdir/usr/share/context-os/context-desktop.lua"
+  install -Dm644 "$startdir/desktop/manifest.json" "$pkgdir/usr/share/omarchy/shell/plugins/contextos/manifest.json"
+  install -Dm644 "$startdir/desktop/Widget.qml" "$pkgdir/usr/share/omarchy/shell/plugins/contextos/Widget.qml"
   cp -a "$startdir/payload/." "$pkgdir/usr/lib/context-platform/"
   install -Dm644 "$startdir/units/context-os.service" "$pkgdir/etc/systemd/system/context-os.service"
   install -Dm644 "$startdir/units/context-projection.service" "$pkgdir/usr/lib/systemd/system/context-projection.service"

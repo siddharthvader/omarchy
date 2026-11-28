@@ -1,4 +1,7 @@
 #!/bin/bash
+if [[ -f /usr/lib/context-platform/desktop.py ]]; then
+  exec python3 /usr/lib/context-platform/desktop.py
+fi
 for i in $(seq 1 35); do
   if curl -fsS http://127.0.0.1:8271/api/contexts >/dev/null; then break; fi
   sleep 1

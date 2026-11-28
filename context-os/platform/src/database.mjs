@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -10,6 +11,9 @@ import {
   recordLaunch,
 } from "./llm/src/kernel/registry/store.js";
 import { checkRows, documentFor, insist, plain, validate } from "./program.mjs";
+
+export const changes = new EventEmitter();
+changes.setMaxListeners(100);
 
 const dir = process.env.CONTEXT_DATA || "/var/lib/context-os";
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -228,10 +232,12 @@ export async function detail(cid) {
 let tail = Promise.resolve();
 export function transaction(fn) {
   const work = tail.then(async () => {
+    const before = one("SELECT total_changes() AS n").n;
     db.exec("BEGIN IMMEDIATE");
     try {
       const v = await fn();
       db.exec("COMMIT");
+      if (one("SELECT total_changes() AS n").n !== before) changes.emit("change");
       return v;
     } catch (e) {
       db.exec("ROLLBACK");

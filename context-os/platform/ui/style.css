@@ -401,3 +401,31 @@ figcaption {
   color: #d5edb5;
   background: #344630;
 }
+
+/* Independent app windows share the context renderer and saved records. */
+.standalone { padding: 28px; max-width: 1300px; margin: auto; height: auto; }
+.app-heading { position: static; background: transparent; border: 0; height: auto; padding: 0 0 22px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.app-heading h1 { font-size: clamp(22px,3.2vw,36px); margin: 8px 0 0; line-height: 1.15; }
+.context-name { color: #bdcbb5; font-size: 13px; }
+.saved-state { color: #92a28c; font-size: 12px; white-space: nowrap; }
+.app-gallery { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 16px; margin-bottom: 24px; }
+.app-gallery figure { margin: 0; border: 1px solid #364136; border-radius: 12px; overflow: hidden; background: #20281f; }
+.app-gallery img { display:block; width:100%; max-height:420px; object-fit:cover; object-position:top; }
+.app-gallery figcaption { padding: 12px; display:flex; flex-wrap:wrap; gap:8px; }
+.app-gallery figcaption strong { display:block; width:100%; font-weight:500; margin-bottom:8px; }
+.app-gallery .chosen { background:#d1e8ae; color:#162016; }
+.app-intent { border-top:1px solid #354033; margin:24px 0 18px; padding-top:20px; }
+.app-intent label { display:block; margin-bottom:10px; }
+.app-intent>div { display:flex; gap:8px; }
+.app-intent input { flex:1; width:100%; min-width:0; }
+.app-task { background:#253025; border:1px solid #576848; border-radius:10px; padding:16px; margin:0 0 18px; }
+.app-task button { margin-right:8px; }
+.app-table { width:100%; margin-bottom:24px; }
+.app-table th, .app-table td { padding:18px; border-bottom:1px solid #364136; text-align:left; }
+.native-fit .photo-pickers { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.native-fit label { display:flex; flex-direction:column; gap:10px; }
+.native-fit img { width:100%; height:250px; object-fit:contain; background:#20281f; border-radius:8px; }
+.native-fit select,.native-fit input { width:100%; }
+.fit-options { display:flex; gap:16px; margin:18px 0; }
+.fit-options label { flex:1; }
+.app-footer { margin-top:28px; color:#9aab91; font-size:12px; }

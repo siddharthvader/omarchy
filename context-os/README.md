@@ -1,6 +1,6 @@
 # Context OS for Omarchy
 
-Context OS 0.2 boots an x86-64 Omarchy desktop directly into a context map. Create a context, add records, describe a tool or view, inspect its plan and approve a disposable worker. Reopen the same view or run its saved capability on new records. [Architecture and demo walkthroughs](platform/README.md) · [0.2.0 release](https://github.com/siddharthvader/omarchy/releases/tag/context-os-v0.2.0)
+Context OS 0.3 boots an x86-64 Omarchy desktop with a native Context OS launcher and panel entry. Approved generated apps open in independent desktop windows, grouped into a workspace for each context. Create a context, add records, describe a tool or view, inspect its plan and approve a disposable worker. Reopen the same view or run its saved capability on new records. [Architecture and demo walkthroughs](platform/README.md) · [0.3.0 release](https://github.com/siddharthvader/omarchy/releases/tag/context-os-v0.3.0)
 
 ## Boot a fresh VM
 
@@ -10,11 +10,11 @@ From a checkout of this fork, run the following on the virtualization host. The 
 
 ```bash
 cd context-os
-platform/build/assemble-image "$PWD/context-os-0.2.0-x86_64.qcow2"
-bin/run-vm "$PWD/context-os-0.2.0-x86_64.qcow2" "$PWD/instances/first"
+platform/build/assemble-image "$PWD/context-os-0.3.0-x86_64.qcow2"
+bin/run-vm "$PWD/context-os-0.3.0-x86_64.qcow2" "$PWD/instances/first"
 ```
 
-Connect a VNC viewer through SSH to host loopback port 5904. SSH into the guest through host loopback port 2224 with the private key in the instance directory. **Super + Shift + Space** reopens Context OS. Close the shell to reach the Omarchy recovery desktop. User records, generated programs and uploaded photos live on the separate instance state disk. Keep the image and instance directory at stable paths while a VM is running.
+Connect a VNC viewer through SSH to host loopback port 5904. SSH into the guest through host loopback port 2224 with the private key in the instance directory. **Super + Shift + Space** reopens Context OS. The **Context OS** panel entry opens the launcher from any app. Close an app with **Super + W**; selecting its context restores remembered apps and saved choices. User records, generated programs and uploaded photos live on the separate instance state disk. Keep the image and instance directory at stable paths while a VM is running.
 
 **Wedding weekend** imports six synthetic photos into an ordinary context. **Studio hours** imports numeric work records. The same request, approval, worker and saved-view path serves both examples. [Walk through the examples](platform/README.md)
 

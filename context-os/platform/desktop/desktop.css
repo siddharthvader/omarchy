@@ -1,0 +1,11 @@
+window { background: #171d1d; color: #edf2e9; font-family: "Inter", sans-serif; }
+label { font-size: 14px; }
+.brand { font-size: 27px; font-weight: 600; }
+.muted { color: #aab7ad; font-size: 13px; }
+.section { font-size: 16px; font-weight: 600; padding-top: 8px; }
+.shortcut { color: #88998e; font-size: 12px; }
+button { background: #29312d; color: #eef2eb; border: 1px solid #3c4a40; border-radius: 8px; padding: 9px 14px; box-shadow: none; text-shadow: none; }
+button:hover { background: #3b4a40; }
+button.primary { background: #d1e8ae; color: #18221a; border-color: #d1e8ae; font-weight: 600; }
+entry, combobox button { background: #202823; color: #f1f4ed; border: 1px solid #47574a; border-radius: 8px; min-height: 34px; padding: 5px 10px; }
+.card { background: #222c26; border-radius: 10px; padding: 13px; }

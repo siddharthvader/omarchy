@@ -2,6 +2,14 @@
 
 Context OS boots Omarchy into a workspace of durable contexts. A context owns its records, approvals, generated capabilities, saved views, photos and worker history. The desktop can start empty. Studio hours and Wedding weekend are ordinary sample packs in [the examples directory](../examples).
 
+## Desktop apps
+
+The GTK launcher is a native desktop process. Open it with the Context OS panel entry or Super + Shift + Space. Choose or create a context, describe an app, then approve the generated request. A completed capability opens automatically in its own Chromium app-mode window, without browser navigation. Hyprland owns the windows and creates a named workspace for each context.
+
+Each app URL is scoped to both its context and capability hash. Its saved result remains visible when another capability runs. Context records and saved choices are shared within that context; an event stream updates the launcher and open windows after committed changes. The desktop session on the state disk remembers which apps to restore when returning to a context. Reopening an already open app focuses its existing window.
+
+Use **Open context data** to edit records, upload photos, manage capabilities or inspect history through the context editor. Generated apps currently use the bounded data-program renderer; registered photo fitting opens a dedicated tool window. This is a desktop integration of the context platform, not arbitrary application-code generation.
+
 ## What runs in the guest
 
 | Component | Integration |
@@ -39,7 +47,7 @@ platform/build/bundle "$PWD/build-tools" "$PWD/platform-bundle"
 sudo bin/make-image /path/to/stock.qcow2 /path/to/compute.squashfs "$PWD/release" "$PWD/platform-bundle"
 ```
 
-The default image recipe installs both native packages into the mounted stock guest and produces a standalone QCOW2. The alternate update recipe reads the verified 0.1.0 base, installs the same platform package, and produces the smaller QCOW2 layer published with 0.2.0.
+The default image recipe installs both native packages into the mounted stock guest and produces a standalone QCOW2. The alternate update recipe reads the verified 0.1.0 base, installs the same platform package, and produces the smaller QCOW2 layer published with 0.3.0.
 
 ```bash
 sudo platform/build/make-overlay /path/to/context-os-0.1.0-x86_64.qcow2 "$PWD/platform-bundle" "$PWD/update"
@@ -60,10 +68,16 @@ platform/build/start-mola-provider "$PWD/mola" "$PWD/mola-worker" "$PWD/mola-sta
 In a second terminal on that host, run the launcher with the private bridge credential. The launcher uses socat for a single guest-to-host destination. The worker operator token stays in Mola's private state. This single-owner prototype gives a trusted local desktop user access to their own contexts.
 
 ```bash
-CONTEXT_MOLA_KEY_FILE="$PWD/mola-state/context-bridge-key" bin/run-vm /path/to/context-os-0.2.0-x86_64.qcow2 /path/to/my-instance
+CONTEXT_MOLA_KEY_FILE="$PWD/mola-state/context-bridge-key" bin/run-vm /path/to/context-os-0.3.0-x86_64.qcow2 /path/to/my-instance
 ```
 
 The provider needs QEMU/KVM, Node, a working Mola Python environment, SSH, socat and enough host RAM for its workers. The worker image builder also needs mmdebstrap, Ubuntu archive keys, e2fsprogs, mount utilities and Go. Mola's engine and guest artifacts are installed privately from its upstream project. [Mola license](https://github.com/obaid/mola-core/blob/e5ca2d24d9fef004d5c34136f8158c48c5ff9636/LICENSE.md)
+
+## Desktop verification
+
+The 0.3.0 desktop was tested on the remote Omarchy VM and on a new instance with an empty state volume. The recorded walkthrough creates a sample wardrobe context, generates a three-look comparison, saves two pins, generates a second two-look app, closes both windows, opens a work-context app, and returns to the wardrobe. The original view is unchanged when the second view is saved. Hyprland reports separate app process IDs and one workspace per context. Reopening an existing app focuses the same process. Both the panel entry and Super + Shift + Space open the native launcher.
+
+The release image installs context-os 0.1.0-2 and context-os-platform 0.3.0-1. The native launcher and panel entry appear on a fresh boot. The app windows use Chromium app mode and the bounded capability renderer. They are separate OS windows, with the OS managing context selection and lifecycle.
 
 ## Acceptance
 

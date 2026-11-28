@@ -36,8 +36,18 @@ udevadm settle
 mount -o subvol=@,compress=zstd:3 "${dev}p2" "$mnt"
 mount -t tmpfs -o size=1G tmpfs "$mnt/tmp"
 mount --rbind /dev "$mnt/dev"; mount -t proc proc "$mnt/proc"; mount --rbind /sys "$mnt/sys"
+# Upgrade the base-owned launcher before installing the desktop platform.
+pkgwork=$(mktemp -d "$mnt/tmp/context-base.XXXXXX")
+inside=${pkgwork#"$mnt"}
+cp -R "$src/.."/{PKGBUILD,app,worker,context-os.desktop,units,models,bin} "$pkgwork/"
+chown -R 65534:65534 "$pkgwork"
+chroot "$mnt" runuser -u nobody -- bash -c 'cd "$1"; makepkg --nodeps --noconfirm' bash "$inside"
+basepkg=$(find "$pkgwork" -maxdepth 1 -name '*.pkg.tar.zst' -printf '%f\n')
+chroot "$mnt" pacman -U --noconfirm "$inside/$basepkg"
+cp "$pkgwork/$basepkg" "$out/"
+rm -rf "$pkgwork"
 "$src/build/install-package" "$mnt" "$payload" "$out"
-pkg=$(find "$out" -maxdepth 1 -name '*.pkg.tar.zst' -printf '%f\n')
+
 [[ ! -e $mnt/var/lib/context-os/contexts.sqlite ]]
 sync -f "$mnt"; umount -R "$mnt"; qemu-nbd --disconnect "$dev"; unset attached
 flock -u 9
@@ -46,10 +56,10 @@ for attempt in {1..100}; do
   if qemu-img info "$work/install.qcow2" >/dev/null 2>&1; then break; fi
   sleep .2
 done
-name=context-os-0.2.0-x86_64.layer.qcow2
+name=context-os-0.3.0-x86_64.layer.qcow2
 qemu-img convert -m 4 -c -O qcow2 -o compression_type=zstd -B "$base" -F qcow2 "$work/install.qcow2" "$out/$name"
 qemu-img check "$out/$name"
 # Replace the build-host path with the published base name before hashing.
 ln -s "$base" "$out/context-os-0.1.0-x86_64.qcow2"
 qemu-img rebase -u -F qcow2 -b context-os-0.1.0-x86_64.qcow2 "$out/$name"
-(cd "$out" && sha256sum "$name" "$pkg" > PLATFORM.sha256)
+(cd "$out" && sha256sum "$name" *.pkg.tar.zst > PLATFORM.sha256)

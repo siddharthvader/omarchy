@@ -1,6 +1,6 @@
 pkgname=context-os
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='Context OS desktop, outfit workspace and per-request VM broker for Omarchy'
 arch=('any')
 depends=('python' 'chromium' 'curl' 'systemd' 'openssl')

@@ -1,3 +1,4 @@
+import { ContextApp } from "./context-app.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { SairiUIRenderer } from "sairi-renderer";
@@ -789,4 +790,6 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+const params = new URLSearchParams(location.search);
+const cid = params.get("context"), hash = params.get("app");
+createRoot(document.getElementById("root")).render(cid && hash ? <ContextApp api={api} cid={cid} hash={hash}/> : <App />);
