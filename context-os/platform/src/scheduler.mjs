@@ -74,7 +74,7 @@ async function plan(t) {
   const p = await synthesize(
     t.intent,
     fields,
-    previous ? view(t.cid, previous).spec : null,
+    previous && parse(t.params).launch !== true ? view(t.cid, previous).spec : null,
   );
   await transaction(() => {
     if (!current(t, "designing")) return;
@@ -86,12 +86,17 @@ async function plan(t) {
       );
     const parent = previous ? view(t.cid, previous).hash : null;
     const hash = register(t.cid, p, "Qwen2.5-3B-Instruct", parent);
-    updateTask(
-      t.id,
-      "approval",
-      "Review the generated operations and projected fields.",
-      hash,
-    );
+    if (parse(t.params).launch === true) {
+      // A launch prompt authorizes one validated, read-only projection at this revision.
+      // This path cannot authorize fitting or another tool kind.
+      validate(p, fields);
+      run("INSERT INTO p_grants VALUES(?,?,?,?,?,?)",
+        t.id, t.cid, t.revision, hash, json(scope(p)), now());
+      updateTask(t.id, "queued", "Owner requested one read-only app launch.", hash);
+    } else {
+      updateTask(t.id, "approval",
+        "Review the generated operations and projected fields.", hash);
+    }
   });
 }
 export function scope(p) {

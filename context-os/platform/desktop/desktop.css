@@ -9,3 +9,6 @@ button:hover { background: #3b4a40; }
 button.primary { background: #d1e8ae; color: #18221a; border-color: #d1e8ae; font-weight: 600; }
 entry, combobox button { background: #202823; color: #f1f4ed; border: 1px solid #47574a; border-radius: 8px; min-height: 34px; padding: 5px 10px; }
 .card { background: #222c26; border-radius: 10px; padding: 13px; }
+
+.headline { font-size: 24px; font-weight: 500; margin: 8px 0; }
+expander { color: #aab7ad; font-size: 13px; padding: 6px 0; }

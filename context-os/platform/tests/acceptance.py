@@ -13,6 +13,7 @@ def main():
     parser.add_argument("--url", default="http://127.0.0.1:8271")
     parser.add_argument("--evidence", required=True, type=Path)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--prompt", action="store_true", help="Check direct read-only app launches")
     args = parser.parse_args()
 
     def call(path, body=None):
@@ -27,11 +28,13 @@ def main():
         except urllib.error.HTTPError as e:
             raise ValueError(e.read().decode()) from e
 
-    def wait(cid, key, desired):
+    def wait(cid, key, desired, forbidden=()):
         deadline = time.monotonic() + 330
         while time.monotonic() < deadline:
             data = call("contexts/" + cid)
             job = next(j for j in data["tasks"] if j["id"] == key)
+            if job["status"] in forbidden:
+                raise AssertionError(job)
             if job["status"] == desired:
                 return data
             if job["status"] in ("stale", "failed", "cancelled"):
@@ -41,6 +44,45 @@ def main():
 
     def decide(cid, key, action="allow"):
         return call("contexts/" + cid + "/decide", {"id": key, "decision": action})
+
+    if args.prompt:
+        source = [{"team":"Design","hours":4},{"team":"Design","hours":3},{"team":"Print","hours":2}]
+        cid = call("contexts", {"name":"Prompt launch verification","rows":source})["id"]
+        intent = "Sum hours by team. Show team and total in a table sorted by total descending."
+        reviewed = call("contexts/"+cid+"/request", {"intent":intent})["id"]
+        pending = wait(cid, reviewed, "approval")
+        assert not pending["grants"] and pending["view"] is None
+        decide(cid, reviewed, "cancel")
+        revision = call("contexts/"+cid)["revision"]
+        launched = call("contexts/"+cid+"/launch", {"intent":intent,"revision":revision})["id"]
+        result = wait(cid, launched, "done", forbidden=("approval",))
+        assert result["view"]["rows"] == [{"team":"Design","total":7},{"team":"Print","total":2}]
+        assert [r["values"] for r in result["records"]] == source
+        assert result["view"]["proof"]["destroyed"]
+        assert len(result["grants"]) == 1 and result["grants"][0]["task"] == launched
+        assert set(result["grants"][0]["scope"]) == {"team","hours"}
+        try:
+            call("contexts/"+cid+"/launch", {"intent":intent,"revision":revision})
+        except ValueError as error:
+            assert "context changed" in str(error)
+        else:
+            raise AssertionError("Stale revision was accepted")
+        filtered = call("contexts/"+cid+"/launch", {"intent":"Show only the Design team records in a table."})["id"]
+        only_design = wait(cid, filtered, "done", forbidden=("approval",))
+        assert len(only_design["view"]["rows"]) == 2
+        unfiltered = call("contexts/"+cid+"/launch", {"intent":"Show all records in a table."})["id"]
+        all_rows = wait(cid, unfiltered, "done", forbidden=("approval",))
+        assert len(all_rows["view"]["rows"]) == len(source)
+        assert all_rows["view"]["spec"]["filters"] == []
+        args.evidence.write_text(json.dumps({
+            "newAppDoesNotInheritFilters":True,
+            "context":cid,"manualRequestRequiresApproval":True,
+            "promptLaunchedWithoutApprovalClick":True,"oneScopedGrant":result["grants"][0],
+            "rows":result["view"]["rows"],"sourceUnchanged":True,
+            "worker":result["view"]["proof"],"staleRevisionRejected":True
+        },indent=2))
+        print("Prompt launch checks passed",flush=True)
+        return
 
     if args.resume:
         evidence = json.loads(args.evidence.read_text())

@@ -127,11 +127,11 @@ async function action(cid, op, b) {
     bump(cid);
     return {};
   }
-  if (op === "request") {
+  if (op === "request" || op === "launch") {
     insist(values(cid).length > 0, "Add records before asking for a view.");
     const intent = text(b.intent, 700);
     yes(await contexts.submitIntention(cid, intent));
-    return { id: task(cid, "projection", "requested", intent) };
+    return { id: task(cid, "projection", "requested", intent, { launch: op === "launch" }) };
   }
   if (op === "reuse") {
     validate(capability(cid, b.hash), checkRows(values(cid)));

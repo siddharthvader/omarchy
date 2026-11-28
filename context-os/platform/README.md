@@ -2,6 +2,12 @@
 
 Context OS boots Omarchy into a workspace of durable contexts. A context owns its records, approvals, generated capabilities, saved views, photos and worker history. The desktop can start empty. Studio hours and Wedding weekend are ordinary sample packs in [the examples directory](../examples).
 
+## Prompt-first desktop preview
+
+The development branch opens with **What would you like to do?** Type a prompt and press Enter. The OS uses the focused app's workspace, or the last active workspace, and shows the source in a small **Using…** hint. **Files & history** contains source selection, imports and workspace management.
+
+A new launch prompt authorizes one validated, read-only data program against that source revision. It records the generated hash and projected fields in a scoped grant, then opens the resulting app window automatically. New launches start from the full record set; they do not inherit filters from the previous app. The explicit review path remains available in the editor, and image fitting still requires approval. If no data is available, the launcher asks for records or example data instead of inventing inputs. Automatic discovery across unrelated workspaces is not implemented.
+
 ## Desktop apps
 
 The GTK launcher is a native desktop process. Open it with the Context OS panel entry or Super + Shift + Space. Choose or create a context, describe an app, then approve the generated request. A completed capability opens automatically in its own Chromium app-mode window, without browser navigation. Hyprland owns the windows and creates a named workspace for each context.
@@ -89,3 +95,5 @@ python3 platform/tests/acceptance.py --resume --evidence /tmp/context-qa.json
 ```
 
 This release implements bounded data programs and local photo fitting. Open-ended program synthesis, email ingestion, general-purpose research agents, multi-user isolation and unattended scheduling are future work. The existing 0.1 state file can be attached to a 0.2 guest. Its contexts, records, choices, active wardrobe result and fitting images are imported on first open. Earlier revisions and run logs are retained in their original tables.
+
+Run the focused prompt-path checks with `python3 platform/tests/acceptance.py --prompt --evidence /tmp/context-prompt-qa.json`.

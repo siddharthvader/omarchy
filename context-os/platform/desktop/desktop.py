@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from urllib.parse import urlparse, parse_qs
 from pathlib import Path
 import gi
 gi.require_version("Gtk", "3.0")
@@ -68,7 +69,9 @@ class Desktop(Gtk.Application):
 
     def do_activate(self):
         if self.window:
+            self.adopt_active_app()
             self.window.present()
+            self.prompt.grab_focus()
             self.refresh()
             return
         css = Gtk.CssProvider()
@@ -84,21 +87,29 @@ class Desktop(Gtk.Application):
         heading.pack_start(label("Context OS", "brand"), True, True, 0)
         heading.pack_end(button("Desktop", self.hide), False, False, 0)
         outer.pack_start(heading, False, False, 0)
-        outer.pack_start(label("What are you working on?", "muted"), False, False, 0)
+        outer.pack_start(label("What would you like to do?", "headline"), False, False, 0)
+        self.prompt = Gtk.Entry(placeholder_text="Describe what you need. An app will open.")
+        self.prompt.set_max_length(700)
+        self.prompt.connect("activate", lambda _: self.request_app())
+        outer.pack_start(self.prompt, False, False, 0)
+        self.summary = label("", "muted")
+        outer.pack_start(self.summary, False, False, 0)
+        self.build = button("Open app", self.request_app, "primary")
+        outer.pack_start(self.build, False, False, 0)
+        outer.pack_start(label("Runs a read-only app with these files.", "muted"), False, False, 0)
+
+        self.sources = Gtk.Expander(label="Files & history")
+        controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        controls.set_border_width(6)
         row = Gtk.Box(spacing=8)
         self.combo = Gtk.ComboBoxText()
         self.combo.connect("changed", self.select_context)
         row.pack_start(self.combo, True, True, 0)
-        row.pack_start(button("New context", self.new_context), False, False, 0)
-        outer.pack_start(row, False, False, 0)
-        outer.pack_start(button("Open context data", self.open_data), False, False, 0)
-        self.summary = label("")
-        outer.pack_start(self.summary, False, False, 0)
-        self.prompt = Gtk.Entry(placeholder_text="Describe the app you need for this context")
-        self.prompt.connect("activate", lambda _: self.request_app())
-        outer.pack_start(self.prompt, False, False, 0)
-        self.build = button("Create app", self.request_app, "primary")
-        outer.pack_start(self.build, False, False, 0)
+        row.pack_start(button("New workspace", self.new_context), False, False, 0)
+        controls.pack_start(row, False, False, 0)
+        controls.pack_start(button("Manage files and history", self.open_data), False, False, 0)
+        self.sources.add(controls)
+        outer.pack_start(self.sources, False, False, 0)
         self.status = label("", "muted")
         outer.pack_start(self.status, False, False, 0)
         scroll = Gtk.ScrolledWindow()
@@ -108,6 +119,7 @@ class Desktop(Gtk.Application):
         outer.pack_start(scroll, True, True, 0)
         outer.pack_end(label("Super + Shift + Space    Open Context OS", "shortcut"), False, False, 0)
         self.window.show_all()
+        self.prompt.grab_focus()
         self.refresh()
         threading.Thread(target=self.listen, daemon=True).start()
 
@@ -159,7 +171,7 @@ class Desktop(Gtk.Application):
             return self.refresh()
         self.combo.handler_block_by_func(self.select_context)
         self.combo.remove_all()
-        self.combo.append("", "Choose a context")
+        self.combo.append("", "Choose files or a workspace")
         for c in self.contexts:
             self.combo.append(c["id"], c["name"])
         self.combo.set_active_id(self.cid)
@@ -168,15 +180,15 @@ class Desktop(Gtk.Application):
         for child in self.content.get_children():
             self.content.remove(child)
         if not detail:
-            self.summary.set_text("A context holds your files, choices, and generated apps.")
-            self.build.set_sensitive(False)
-            self.content.pack_start(label("Choose a context or create one to begin."), False, False, 0)
+            self.summary.set_text("Add files or choose example data in Files & history.")
+            self.build.set_sensitive(not self.busy)
+            self.content.pack_start(label("Your apps will appear here.", "muted"), False, False, 0)
         else:
-            self.summary.set_text(f'{len(detail["records"])} records · {len(detail["artifacts"])} photos · Apps stay with this context')
-            self.build.set_sensitive(bool(detail["records"]) and not self.busy)
+            self.summary.set_text(f'Using {detail["context"]["name"]} · {len(detail["records"])} records · {len(detail["artifacts"])} photos')
+            self.build.set_sensitive(not self.busy)
             tasks = detail["tasks"]
             pending = [t for t in tasks if t["status"] in ("requested","designing","approval","queued","running")]
-            self.status.set_text("Creating your app…" if pending else "Ready")
+            self.status.set_text("Opening your app…" if pending else "")
             for t in pending[:3]:
                 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
                 card.get_style_context().add_class("card")
@@ -187,10 +199,10 @@ class Desktop(Gtk.Application):
                     card.pack_start(label("Review access · "+", ".join(p.get("columns", ["selected photos"])), "muted"), False, False, 0)
                     card.pack_start(button("Approve and open", lambda task=t: self.decide(task, "allow"), "primary"), False, False, 0)
                 else:
-                    card.pack_start(label({"requested":"Designing app", "designing":"Designing app", "queued":"Starting worker", "running":"Running in a disposable worker"}[t["status"]], "muted"), False, False, 0)
+                    card.pack_start(label({"requested":"Designing app", "designing":"Designing app", "queued":"Starting worker", "running":"Preparing your app"}[t["status"]], "muted"), False, False, 0)
                 card.pack_start(button("Cancel", lambda task=t: self.decide(task, "cancel")), False, False, 0)
                 self.content.pack_start(card, False, False, 0)
-            self.content.pack_start(label("Apps in this context", "section"), False, False, 0)
+            self.content.pack_start(label("Your apps", "section"), False, False, 0)
             for cap in detail["capabilities"]:
                 if cap["kind"]=="projection" and not any(v["hash"]==cap["hash"] for v in detail["history"]):
                     continue
@@ -229,19 +241,39 @@ class Desktop(Gtk.Application):
                     self.launch(cid,key,remember=False)
         self.refresh()
 
+    def adopt_active_app(self):
+        # The focused app's data is the starting point when invoking the OS prompt.
+        try:
+            client = json.loads(subprocess.check_output(["hyprctl", "-j", "activewindow"]))
+            args = Path(f'/proc/{client["pid"]}/cmdline').read_bytes().decode().split("\0")
+            app = next((arg[6:] for arg in args if arg.startswith("--app=http://127.0.0.1:8271/")), "")
+            cid = parse_qs(urlparse(app).query).get("context", [""])[0]
+            if CID.fullmatch(cid) and cid != self.cid:
+                self.cid = cid
+                self.ready = False
+                self.session["current"] = cid
+                self.save()
+        except (OSError, KeyError, ValueError, subprocess.CalledProcessError):
+            pass
+
     def workspace(self, cid):
         assert CID.fullmatch(cid)
         subprocess.run(["hyprctl","dispatch",f'hl.dsp.focus({{ workspace = "name:context-{cid[4:12]}" }})'], stdout=subprocess.DEVNULL, check=True)
 
     def request_app(self):
         intent = self.prompt.get_text().strip()
-        if not self.cid or not intent or self.busy:
+        if not intent or self.busy:
+            return
+        if not self.detail or not self.detail["records"]:
+            self.sources.set_expanded(True)
+            self.status.set_text("Add records or choose example data, then open your app.")
             return
         self.busy = True
         self.build.set_sensitive(False)
         self.status.set_text("Designing your app…")
         cid = self.cid
-        self.background(lambda: api("contexts/"+cid+"/request", {"intent":intent,"revision":self.detail["revision"]}), self.requested)
+        revision = self.detail["revision"]
+        self.background(lambda: api("contexts/"+cid+"/launch", {"intent":intent,"revision":revision}), self.requested)
 
     def requested(self, _):
         self.busy = False
@@ -249,7 +281,8 @@ class Desktop(Gtk.Application):
         self.refresh()
 
     def decide(self, task, decision):
-        self.background(lambda: api("contexts/"+self.cid+"/decide",{"id":task["id"],"decision":decision}), lambda _:self.refresh())
+        cid = self.cid
+        self.background(lambda: api("contexts/"+cid+"/decide",{"id":task["id"],"decision":decision}), lambda _:self.refresh())
 
     def launch(self, cid, key, remember=True):
         if not CID.fullmatch(cid) or not HASH.fullmatch(key):
@@ -288,14 +321,14 @@ class Desktop(Gtk.Application):
         self.hide()
 
     def new_context(self):
-        dialog=Gtk.Dialog(title="New context",transient_for=self.window,modal=True)
+        dialog=Gtk.Dialog(title="New workspace",transient_for=self.window,modal=True)
         dialog.add_buttons("Cancel",Gtk.ResponseType.CANCEL,"Create",Gtk.ResponseType.OK)
         box=dialog.get_content_area()
         box.set_border_width(18);box.set_spacing(12)
-        name=Gtk.Entry(placeholder_text="Context name")
+        name=Gtk.Entry(placeholder_text="Workspace name")
         box.pack_start(name,False,False,0)
         sample=Gtk.ComboBoxText()
-        sample.append("", "Empty context")
+        sample.append("", "Empty workspace")
         try:
             for e in api("examples"):
                 sample.append(e["id"],e["name"])

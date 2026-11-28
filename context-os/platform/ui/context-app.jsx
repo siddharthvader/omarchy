@@ -74,9 +74,9 @@ export function ContextApp({api, cid, hash}) {
           </figcaption>
         </figure>;
       })}</div> : current ? <SairiUIRenderer document={data.uiSpecification} host={{context:data.context,permissions:{}}}/> : <p>Run this app to create its first result.</p>}
-      <form className="app-intent" onSubmit={e=>{e.preventDefault();act("request",{intent,revision:data.revision});setIntent("");}}>
-        <label htmlFor="app-intent">Create another app from this context</label>
-        <div><input id="app-intent" value={intent} onChange={e=>setIntent(e.target.value)} placeholder="Show just my pinned choices…" required/><button className="primary" disabled={busy||!intent}>Create app</button></div>
+      <form className="app-intent" onSubmit={e=>{e.preventDefault();act("launch",{intent,revision:data.revision});setIntent("");}}>
+        <label htmlFor="app-intent">What would you like to do next?</label>
+        <div><input id="app-intent" value={intent} onChange={e=>setIntent(e.target.value)} placeholder="Describe the next app you need…" required/><button className="primary" disabled={busy||!intent}>Open app</button></div>
       </form>
       <button disabled={busy||pending.length>0} onClick={()=>act("reuse",{hash})}>Run again with current records</button>
     </>}
