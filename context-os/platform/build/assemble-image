@@ -1,0 +1,29 @@
+#!/bin/bash
+# Resolve a small platform update and the immutable base into one standalone boot disk.
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
+out=$(realpath -m "${1:-context-os-0.2.0-x86_64.qcow2}")
+[[ ! -e $out && -d $(dirname "$out") ]]
+base=
+if [[ -n ${2:-} ]]; then base=$(realpath "$2"); fi
+tmp=$(mktemp -d "$(dirname "$out")/.platform-image.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+url=https://github.com/siddharthvader/omarchy/releases/download/context-os-v0.2.0
+name=context-os-0.2.0-x86_64.layer.qcow2
+if [[ -n $base ]]; then
+  ln -s "$base" context-os-0.1.0-x86_64.qcow2
+else
+  if [[ -x $src/../../bin/fetch-image ]]; then fetch=$src/../../bin/fetch-image; else
+    curl -fsSL --retry 3 https://github.com/siddharthvader/omarchy/releases/download/context-os-v0.1.0/fetch-image -o fetch-image
+    fetch=$PWD/fetch-image
+  fi
+  printf '%s  %s\n' 7f49d9c8119ecfbae3f73b26272700cd3c36a58724f618832dc41b538bea27f3 "$fetch" | sha256sum -c -
+  bash "$fetch" "$PWD/context-os-0.1.0-x86_64.qcow2"
+fi
+printf '%s  %s\n' 512ccf7c41525b5a0339235f017c86bd515faa0178c6d762105ddeca9245419c context-os-0.1.0-x86_64.qcow2 | sha256sum -c
+curl -fsSL --retry 3 "$url/$name" -o "$name"
+printf '%s  %s\n' a25355d4fe6ef73d934fae9ca65a42a012d30d5e6b1261018476f4a5ea521d03 "$name" | sha256sum --strict -c -
+qemu-img convert -m 4 -O qcow2 -c -o compression_type=zstd "$name" assembled.qcow2
+qemu-img check assembled.qcow2
+mv assembled.qcow2 "$out"

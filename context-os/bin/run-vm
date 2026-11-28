@@ -27,6 +27,19 @@ if [[ ! -s console-password ]]; then openssl rand -base64 24 > console-password;
 hash=$(openssl passwd -6 -stdin < console-password)
 key=$(base64 -w0 access.pub)
 tmpfiles=$(printf 'd /home/omarchy/.ssh 0700 omarchy omarchy -\nf+~ /home/omarchy/.ssh/authorized_keys 0600 omarchy omarchy - %s\n' "$key" | base64 -w0)
+net="user,restrict=on,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${SSH_PORT:-2224}-:22"
+bridge=()
+if [[ -n ${CONTEXT_MOLA_KEY_FILE:-} ]]; then
+  IFS= read -r bridge_key < "$CONTEXT_MOLA_KEY_FILE"
+  [[ $bridge_key =~ ^[a-f0-9]{64}$ ]]
+  printf 'io.systemd.credential:context-os.bridge-key=%s' "$bridge_key" > .bridge-smbios
+  unset bridge_key
+  bridge=(-smbios "type=11,path=$PWD/.bridge-smbios")
+  command -v socat >/dev/null
+  bridge_port=${CONTEXT_MOLA_PORT:-8365}
+  [[ $bridge_port =~ ^[1-9][0-9]{0,4}$ ]] && (( bridge_port <= 65535 ))
+  net+=",guestfwd=tcp:10.0.2.100:8365-cmd:socat STDIO TCP4:127.0.0.1:$bridge_port"
+fi
 exec qemu-system-x86_64 -name 'Context OS' -machine q35,accel=kvm -cpu host \
   -smp "${VM_CPUS:-6}" -m "${VM_MEMORY:-14G}" \
   -drive "if=pflash,format=raw,readonly=on,file=$firmware/OVMF_CODE_4M.fd" \
@@ -37,5 +50,5 @@ exec qemu-system-x86_64 -name 'Context OS' -machine q35,accel=kvm -cpu host \
   -display "vnc=127.0.0.1:${VNC_DISPLAY:-4}" \
   -smbios "type=11,value=io.systemd.credential.binary:tmpfiles.extra=$tmpfiles" \
   -smbios "type=11,value=io.systemd.credential:context-os.password-hash=$hash" \
-  -nic "user,restrict=on,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:${SSH_PORT:-2224}-:22" \
+  "${bridge[@]}" -nic "$net" \
   -monitor unix:monitor.sock,server=on,wait=off -serial file:serial.log

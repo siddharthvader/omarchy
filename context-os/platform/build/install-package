@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+src=$(cd "$(dirname "$0")/.." && pwd)
+mnt=$(realpath "$1"); payload=$(realpath "$2"); out=$(realpath "$3")
+[[ $EUID == 0 && -x $payload/node && -f $payload/project.gz && -f $mnt/etc/arch-release ]]
+work=$(mktemp -d "$mnt/tmp/context-platform.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+inside=${work#"$mnt"}
+mkdir "$work/payload"
+for entry in node server.mjs context-project project.gz bridge.py llm ui licenses; do
+  cp -a "$payload/$entry" "$work/payload/"
+done
+cp -r "$src/../examples" "$src/units" "$src/PKGBUILD" "$work/"
+chown -R 65534:65534 "$work"
+chroot "$mnt" runuser -u nobody -- bash -c 'cd "$1"; makepkg --nodeps --noconfirm' bash "$inside"
+pkg=$(find "$work" -maxdepth 1 -name '*.pkg.tar.zst' -printf '%f\n')
+[[ -n $pkg ]]
+chroot "$mnt" pacman -U --noconfirm "$inside/$pkg"
+cp "$work/$pkg" "$out/"
+chroot "$mnt" pacman -Qk context-os-platform

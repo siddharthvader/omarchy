@@ -1,0 +1,55 @@
+#!/bin/bash
+# Produce a small, verifiable OS update disk over the published immutable Omarchy baseline.
+set -euo pipefail
+src=$(cd "$(dirname "$0")/.." && pwd)
+base=$(realpath "${1:?usage: make-overlay BASE.qcow2 PLATFORM_BUNDLE NEW_OUTPUT_DIR}")
+payload=$(realpath "$2")
+out=$(realpath -m "$3")
+[[ $EUID == 0 && ! -e $out && -x $payload/node && -f $payload/project.gz ]]
+if [[ ${CONTEXT_OVERLAY_NAMESPACE:-0} != 1 ]]; then
+  exec unshare --mount --propagation private env CONTEXT_OVERLAY_NAMESPACE=1 "$0" "$base" "$payload" "$out"
+fi
+printf '%s  %s\n' 512ccf7c41525b5a0339235f017c86bd515faa0178c6d762105ddeca9245419c "$base" | sha256sum -c
+mkdir "$out"
+work=$(mktemp -d "$(dirname "$out")/platform-build.XXXXXX")
+mnt=$work/root; mkdir "$mnt"
+modprobe nbd max_part=16
+exec 9>/run/lock/context-os-nbd.lock; flock 9
+for sys in /sys/class/block/nbd*; do
+  if [[ $(basename "$sys") =~ ^nbd[0-9]+$ && ! -s $sys/pid ]]; then dev=/dev/$(basename "$sys"); break; fi
+done
+: "${dev:?no available NBD}"
+cleanup(){
+  if mountpoint -q "$mnt"; then umount -R "$mnt"; fi
+  if [[ -n ${attached:-} ]]; then qemu-nbd --disconnect "$dev" >/dev/null; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+qemu-img create -q -f qcow2 -F qcow2 -b "$base" "$work/install.qcow2"
+qemu-nbd --connect="$dev" --discard=unmap "$work/install.qcow2"; attached=1
+partprobe "$dev"
+for attempt in {1..60}; do
+  if [[ -b ${dev}p2 ]]; then break; fi
+  sleep .25
+done
+udevadm settle
+mount -o subvol=@,compress=zstd:3 "${dev}p2" "$mnt"
+mount -t tmpfs -o size=1G tmpfs "$mnt/tmp"
+mount --rbind /dev "$mnt/dev"; mount -t proc proc "$mnt/proc"; mount --rbind /sys "$mnt/sys"
+"$src/build/install-package" "$mnt" "$payload" "$out"
+pkg=$(find "$out" -maxdepth 1 -name '*.pkg.tar.zst' -printf '%f\n')
+[[ ! -e $mnt/var/lib/context-os/contexts.sqlite ]]
+sync -f "$mnt"; umount -R "$mnt"; qemu-nbd --disconnect "$dev"; unset attached
+flock -u 9
+# Kernel disconnect is asynchronous. Wait for the NBD writer to release its image lock.
+for attempt in {1..100}; do
+  if qemu-img info "$work/install.qcow2" >/dev/null 2>&1; then break; fi
+  sleep .2
+done
+name=context-os-0.2.0-x86_64.layer.qcow2
+qemu-img convert -m 4 -c -O qcow2 -o compression_type=zstd -B "$base" -F qcow2 "$work/install.qcow2" "$out/$name"
+qemu-img check "$out/$name"
+# Replace the build-host path with the published base name before hashing.
+ln -s "$base" "$out/context-os-0.1.0-x86_64.qcow2"
+qemu-img rebase -u -F qcow2 -b context-os-0.1.0-x86_64.qcow2 "$out/$name"
+(cd "$out" && sha256sum "$name" "$pkg" > PLATFORM.sha256)

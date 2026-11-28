@@ -1,0 +1,27 @@
+{
+  "name": "Studio hours",
+  "description": "Review open work and calculate hours by team.",
+  "rows": [
+    {
+      "team": "Design",
+      "hours": 4,
+      "status": "open"
+    },
+    {
+      "team": "Design",
+      "hours": 3,
+      "status": "open"
+    },
+    {
+      "team": "Product",
+      "hours": 2,
+      "status": "open"
+    },
+    {
+      "team": "Design",
+      "hours": 13,
+      "status": "closed"
+    }
+  ],
+  "photos": {}
+}

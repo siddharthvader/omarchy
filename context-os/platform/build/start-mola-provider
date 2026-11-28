@@ -1,0 +1,35 @@
+#!/bin/bash
+# Run the operator's pinned Mola engine and its private Context OS task adapter.
+set -euo pipefail
+mola=$(realpath "${1:?usage: start-mola-provider MOLA_CHECKOUT IMAGE_DIR PRIVATE_STATE}")
+image=$(realpath "$2"); state=$(realpath -m "$3")
+platform=$(cd "$(dirname "$0")/.." && pwd)
+[[ $(git -C "$mola" rev-parse HEAD) == e5ca2d24d9fef004d5c34136f8158c48c5ff9636 ]]
+[[ -s $image/guest-agent.json && -s $image/root.ext4 && ! -e $image/STAGING_INCOMPLETE ]]
+umask 077
+mkdir -p "$state"; chmod 700 "$state"
+exec 9>"$state/context-provider.lock"
+flock -n 9 || { echo 'The provider is already running.' >&2; exit 1; }
+if [[ ! -e $state/image ]]; then ln -s "$image" "$state/image"; fi
+[[ $(realpath "$state/image") == "$image" ]]
+export MOLA_HOME="$state" MOLA_IMAGE_REF=context-worker:1 MOLA_MAX_RUNNING=2 MOLA_PORT=4141
+export MOLA_IMAGES_FILE="$state/images.json"
+python3 - "$image" "$MOLA_IMAGES_FILE" <<'PY'
+import json,pathlib,sys
+pathlib.Path(sys.argv[2]).write_text(json.dumps({"context-worker:1":{"path":sys.argv[1],"architecture":"x86_64","kernel_args":"root=/dev/vda rw rootwait console=hvc0 systemd.unit=multi-user.target","gpu":"virtio-gpu-pci","display":"none","default_resources":{"vcpus":1,"memory_mb":1536,"disk_gb":16}}}))
+PY
+export CONTEXT_BACKEND=mola CONTEXT_BRIDGE_PORT=8365 CONTEXT_BRIDGE_KEY="$state/context-bridge-key"
+if [[ ! -s $CONTEXT_BRIDGE_KEY ]]; then openssl rand -hex 32 > "$CONTEXT_BRIDGE_KEY"; fi
+node "$mola/bin/mola.js" start >"$state/engine.log" 2>&1 &
+engine=$!
+cleanup(){ if [[ -n ${adapter:-} ]]; then kill "$adapter" 2>/dev/null || true; fi; kill "$engine" 2>/dev/null || true; wait || true; }
+trap cleanup EXIT
+trap 'exit 143' TERM INT
+for attempt in {1..120}; do
+  kill -0 "$engine"
+  if [[ -s $state/token && $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4141/v1/machines || true) == 401 ]]; then break; fi
+  sleep 1
+done
+python3 "$platform/provider/bridge.py" &
+adapter=$!
+wait -n "$engine" "$adapter"

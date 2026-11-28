@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+work=$(realpath -m "${1:?usage: prepare-sources BUILD_DIRECTORY}")
+mkdir -p "$work/upstream" "$work/toolchain"
+pin(){
+  local name=$1 repo=$2 revision=$3 dest="$work/upstream/$1"
+  if [[ ! -d $dest/.git ]]; then git init -q "$dest"; git -C "$dest" remote add origin "$repo"; fi
+  if ! git -C "$dest" cat-file -e "$revision^{commit}" 2>/dev/null; then git -C "$dest" fetch --depth=1 origin "$revision"; fi
+  git -C "$dest" checkout -q --detach "$revision"
+}
+pin sairi https://github.com/DemocracyEarth/sairi-os.git fb56c696973d1fb2ec5cc30279e4e5b462828f97
+pin llm https://github.com/DayZAnder/llm-os.git 8e5ebe969c2f425740ea51ccae0385171979bde8
+cd "$work/toolchain"
+node=node-v24.22.3-linux-x64
+if [[ ! -s $node.tar.xz ]]; then curl -fsSL --retry 3 "https://nodejs.org/dist/v24.22.3/$node.tar.xz" -o "$node.tar.xz.new"; mv "$node.tar.xz.new" "$node.tar.xz"; fi
+printf '%s  %s\n' 4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb "$node.tar.xz" | sha256sum -c -
+tar -xf "$node.tar.xz"; ln -sfn "$node" node
+export PATH=$work/toolchain/node/bin:$PATH
+cd "$work/upstream/sairi"
+npm ci
+make validate
+(cd "$work/upstream/llm" && npm test)

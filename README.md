@@ -1,6 +1,6 @@
 # Context OS for Omarchy
 
-Boot the Context OS desktop and run the outfit demo with the [image and launcher guide](context-os/README.md).
+Boot into durable contexts, generate and reuse capabilities, and dispatch disposable workers. Studio hours and an outfit comparison are example contexts. [Boot the VM](context-os/README.md) · [Platform architecture and examples](context-os/platform/README.md)
 
 # Omarchy
 

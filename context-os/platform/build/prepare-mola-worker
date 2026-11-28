@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+src=$(realpath "${1:?usage: prepare-mola-worker PINNED_MOLA_CHECKOUT NEW_OUTPUT_DIR}")
+out=$(realpath -m "${2:?}")
+go=${GO:-go}
+platform=$(cd "$(dirname "$0")/.." && pwd)
+[[ $EUID == 0 && $(git -c safe.directory="$src" -C "$src" rev-parse HEAD) == e5ca2d24d9fef004d5c34136f8158c48c5ff9636 && ! -e $out ]]
+if [[ ${IN_WORKER_NAMESPACE:-0} != 1 ]]; then exec unshare --mount --propagation private env IN_WORKER_NAMESPACE=1 "$0" "$src" "$out"; fi
+mkdir -m 755 "$out"
+touch "$out/STAGING_INCOMPLETE"
+root=$(mktemp -d)
+trap 'if mountpoint -q "$root"; then umount -R "$root"; fi; rmdir "$root"' EXIT
+truncate -s 16G "$out/root.ext4"
+mkfs.ext4 -q -F -L mola-worker "$out/root.ext4"
+mount -o loop,discard "$out/root.ext4" "$root"
+mirror=${UBUNTU_MIRROR:-http://archive.ubuntu.com/ubuntu}
+packages=linux-image-virtual,initramfs-tools,systemd-sysv,systemd-resolved,xfce4,xfce4-terminal,tigervnc-standalone-server,tigervnc-common,dbus-user-session,dbus-x11,x11-utils,x11-xserver-utils,xdotool,wmctrl,xdg-utils,imagemagick,python3,scrot,openssh-server,sudo,ca-certificates,iproute2,procps,jq,e2fsprogs,fonts-dejavu-core,libgl1-mesa-dri,epiphany-browser,curl
+mmdebstrap --variant=minbase --include="$packages" noble - "deb $mirror noble main universe" "deb $mirror noble-updates main universe" | tar -xpf - -C "$root"
+mount --rbind /dev "$root/dev"; mount -t proc proc "$root/proc"; mount --rbind /sys "$root/sys"
+(cd "$src/guest/mola-guest" && CGO_ENABLED=0 "$go" build -buildvcs=false -trimpath -o "$out/mola-guest" ./cmd/mola-guest)
+CGO_ENABLED=0 "$go" build -trimpath -ldflags="-s -w" -o "$root/usr/local/bin/context-project" "$platform/worker/project.go"
+install -Dm755 "$out/mola-guest" "$root/usr/local/bin/mola-guest"
+cp -a "$src/image/ubuntu/rootfs/." "$root/"
+install -m755 "$src/image/docker/rootfs/usr/local/bin/mola-entrypoint" "$root/usr/local/bin/"
+chmod 755 "$root"/usr/local/bin/mola-*
+if chroot "$root" id ubuntu >/dev/null 2>&1; then chroot "$root" userdel ubuntu; fi
+chroot "$root" useradd -m -u 1000 -s /bin/bash dev
+chroot "$root" passwd -l dev
+printf 'dev ALL=(ALL) NOPASSWD:ALL\n' > "$root/etc/sudoers.d/dev"; chmod 440 "$root/etc/sudoers.d/dev"
+mkdir -p "$root/etc/ssh/sshd_config.d" "$root/etc/mola" "$root/etc/systemd/network"
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nAllowUsers dev\n' > "$root/etc/ssh/sshd_config.d/00-mola.conf"
+printf 'MOLA_IMAGE_SLUG=ubuntu\nMOLA_IMAGE_VERSION=context-worker-1\nDISPLAY=:1\nLIBGL_ALWAYS_SOFTWARE=1\n' > "$root/etc/mola/ubuntu.env"
+printf '{"image_version":"context-worker-1","family":"ubuntu/xfce","architecture":"x86_64"}\n' > "$root/etc/mola/image.json"
+printf '[Match]\nName=en* eth*\n[Network]\nDHCP=yes\n' > "$root/etc/systemd/network/20-mola.network"
+systemctl --root="$root" enable systemd-networkd systemd-resolved mola.service
+systemctl --root="$root" disable ssh.service ssh.socket || true
+printf 'virtio_pci\nvirtio_blk\nvirtio_net\next4\n' >> "$root/etc/initramfs-tools/modules"
+ver=$(basename "$(ls -v "$root"/boot/vmlinuz-* | tail -1)"); ver=${ver#vmlinuz-}
+chroot "$root" update-initramfs -u -k "$ver"
+install -m644 "$root/boot/vmlinuz-$ver" "$out/vmlinuz-linux"
+install -m644 "$root/boot/initrd.img-$ver" "$out/initramfs-linux.img"
+rm -f "$root"/etc/ssh/ssh_host_* "$root/etc/machine-id"; touch "$root/etc/machine-id"
+digest=$(sha256sum "$out/mola-guest" | cut -d' ' -f1)
+printf '{"schema":1,"file":"mola-guest","architecture":"x86_64","version":"context-worker-1","sha256":"%s"}\n' "$digest" > "$out/guest-agent.json"
+sync -f "$root"; fstrim "$root" || true
+umount -R "$root"; rm "$out/STAGING_INCOMPLETE"

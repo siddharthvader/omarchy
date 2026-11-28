@@ -1,0 +1,21 @@
+[Unit]
+Description=Context OS context service, capability registry and scheduler
+RequiresMountsFor=/var/lib/context-os
+Wants=context-projection.service context-model.service
+After=context-projection.service
+[Service]
+User=omarchy
+StateDirectory=context-os
+StateDirectoryMode=0700
+ExecStart=/usr/lib/context-platform/node /usr/lib/context-platform/server.mjs
+Environment=LLMOS_DATA_DIR=/var/lib/context-os/registry
+Environment=CONTEXT_MOLA_URL=http://10.0.2.100:8365
+ImportCredential=context-os.bridge-key
+UMask=0077
+Restart=on-failure
+RestartSec=2
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+[Install]
+WantedBy=multi-user.target

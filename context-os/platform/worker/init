@@ -1,0 +1,10 @@
+#!/bin/busybox sh
+/bin/busybox mount -t devtmpfs devtmpfs /dev
+exec >/dev/ttyS0 2>&1
+if /bin/context-project </input.json >/result.json; then
+  /bin/busybox echo
+  /bin/busybox echo CTX_BEGIN
+  /bin/busybox base64 /result.json
+  /bin/busybox echo CTX_END
+fi
+/bin/busybox reboot -f

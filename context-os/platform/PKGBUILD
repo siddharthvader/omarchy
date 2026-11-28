@@ -1,0 +1,16 @@
+pkgname=context-os-platform
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='Context-first desktop, local capability synthesis and disposable worker scheduler for Omarchy'
+arch=('x86_64')
+depends=('context-os>=0.1.0' 'glibc' 'libstdc++')
+options=('!strip' '!debug')
+backup=('etc/systemd/system/context-os.service')
+package() {
+  install -d "$pkgdir/usr/lib/context-platform"
+  install -d "$pkgdir/usr/share/context-os/examples"
+  install -m644 "$startdir/examples/"*.json "$pkgdir/usr/share/context-os/examples/"
+  cp -a "$startdir/payload/." "$pkgdir/usr/lib/context-platform/"
+  install -Dm644 "$startdir/units/context-os.service" "$pkgdir/etc/systemd/system/context-os.service"
+  install -Dm644 "$startdir/units/context-projection.service" "$pkgdir/usr/lib/systemd/system/context-projection.service"
+}

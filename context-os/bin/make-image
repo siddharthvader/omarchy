@@ -1,12 +1,14 @@
 #!/bin/bash
 set -euo pipefail
-base=$(realpath "${1:?usage: make-image STOCK.qcow2 COMPUTE.squashfs NEW_OUTPUT_DIR}")
+base=$(realpath "${1:?usage: make-image STOCK.qcow2 COMPUTE.squashfs NEW_OUTPUT_DIR PLATFORM_BUNDLE}")
 compute=$(realpath "${2:?}")
 out=$(realpath -m "${3:?}")
+payload=$(realpath "${4:?Provide the compiled Context OS platform bundle.}")
+[[ -x $payload/node && -f $payload/project.gz ]]
 src=$(cd "$(dirname "$0")/.." && pwd)
 [[ $EUID == 0 && ! -e $out ]] || { echo 'Run as root and choose a new output directory.' >&2; exit 1; }
 if [[ ${CTX_IMAGE_NAMESPACE:-0} != 1 ]]; then
-  exec unshare --mount --propagation private env CTX_IMAGE_NAMESPACE=1 "$0" "$base" "$compute" "$out"
+  exec unshare --mount --propagation private env CTX_IMAGE_NAMESPACE=1 "$0" "$base" "$compute" "$out" "$payload"
 fi
 printf '%s  %s\n' 0f6a997810dfdf7a48249f460d92b01d352b7814042bfd12f8f8956ed383f305 "$base" | sha256sum -c
 mkdir "$out"
@@ -28,11 +30,14 @@ cleanup() {
 trap cleanup EXIT
 qemu-img create -q -f qcow2 -F qcow2 -b "$base" "$work/layer.qcow2"
 qemu-nbd --connect="$nbd" --discard=unmap "$work/layer.qcow2"; attached=1
+partprobe "$nbd"
+for attempt in {1..60}; do [[ -b ${nbd}p2 ]] && break; sleep .25; done
 udevadm settle
 mount -o subvol=@,compress=zstd:3 "${nbd}p2" "$mnt"
 mount -o subvol=@home,compress=zstd:3 "${nbd}p2" "$mnt/home"
 mount --rbind /dev "$mnt/dev"; mount -t proc proc "$mnt/proc"
 mount --rbind /sys "$mnt/sys"
+mount -t tmpfs -o size=1G tmpfs "$mnt/tmp"
 pkgwork=$(mktemp -d "$mnt/tmp/context-os.XXXXX"); inside=${pkgwork#"$mnt"}
 cp -R "$src"/{PKGBUILD,app,worker,context-os.desktop,units,models,bin} "$pkgwork/"
 chown -R 65534:65534 "$pkgwork"
@@ -42,6 +47,7 @@ package=$(find "$pkgwork" -maxdepth 1 -name '*.pkg.tar.zst' -printf '%f\n')
 chroot "$mnt" pacman -U --noconfirm "$inside/$package"
 cp "$pkgwork/$package" "$out/"
 rm -rf "$pkgwork"
+"$src/platform/build/install-package" "$mnt" "$payload" "$out"
 install -m755 "$src/../bin/omarchy-provision-first-run" "$mnt/usr/bin/omarchy-provision-first-run"
 install -m644 "$compute" "$mnt/usr/lib/context-os/compute.squashfs"
 chroot "$mnt" usermod -p '*' omarchy
@@ -59,9 +65,15 @@ systemctl --root="$mnt" enable context-os-firstboot.service context-os.service c
 [[ ! -s $mnt/etc/machine-id && ! -e $mnt/var/lib/context-os/contexts.sqlite && ! -s $mnt/home/omarchy/.ssh/authorized_keys ]]
 chroot "$mnt" pacman -Qk context-os
 sync -f "$mnt"; umount -R "$mnt"; qemu-nbd --disconnect "$nbd"; unset attached
-name=context-os-0.1.0-x86_64.qcow2
+flock -u 9
+# Kernel disconnect is asynchronous. Wait for the NBD writer to release its image lock.
+for attempt in {1..100}; do
+  if qemu-img info "$work/layer.qcow2" >/dev/null 2>&1; then break; fi
+  sleep .2
+done
+name=context-os-0.2.0-x86_64.qcow2
 qemu-img convert -m 6 -c -O qcow2 -o compression_type=zstd "$work/layer.qcow2" "$out/$name.partial"
 qemu-img check "$out/$name.partial"
 mv "$out/$name.partial" "$out/$name"
-(cd "$out" && sha256sum "$name" "$package" > SHA256SUMS.partial && mv SHA256SUMS.partial SHA256SUMS)
+(cd "$out" && sha256sum "$name" *.pkg.tar.zst > SHA256SUMS.partial && mv SHA256SUMS.partial SHA256SUMS)
 chmod 755 "$out"

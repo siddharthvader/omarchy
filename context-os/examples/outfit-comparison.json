@@ -1,0 +1,56 @@
+{
+  "name": "Wedding weekend",
+  "description": "Compare jackets and shoes, then try a garment on a photo.",
+  "rows": [
+    {
+      "jacket": "olive",
+      "shoes": "black",
+      "asset": "olive-black",
+      "pinned": false,
+      "favorite": false
+    },
+    {
+      "jacket": "olive",
+      "shoes": "brown",
+      "asset": "olive-brown",
+      "pinned": false,
+      "favorite": false
+    },
+    {
+      "jacket": "oat",
+      "shoes": "black",
+      "asset": "oat-black",
+      "pinned": false,
+      "favorite": false
+    },
+    {
+      "jacket": "oat",
+      "shoes": "brown",
+      "asset": "oat-brown",
+      "pinned": false,
+      "favorite": false
+    },
+    {
+      "jacket": "navy",
+      "shoes": "black",
+      "asset": "navy-black",
+      "pinned": false,
+      "favorite": false
+    },
+    {
+      "jacket": "navy",
+      "shoes": "brown",
+      "asset": "navy-brown",
+      "pinned": false,
+      "favorite": false
+    }
+  ],
+  "photos": {
+    "olive-black": "olive-black.webp",
+    "olive-brown": "olive-brown.webp",
+    "oat-black": "oat-black.webp",
+    "oat-brown": "oat-brown.webp",
+    "navy-black": "navy-black.webp",
+    "navy-brown": "navy-brown.webp"
+  }
+}

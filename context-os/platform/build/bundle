@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+src=$(cd "$(dirname "$0")/.." && pwd)
+work=$(realpath "$1")
+out=$(realpath -m "$2")
+s="$work/upstream/sairi"; l="$work/upstream/llm"
+[[ $(git -C "$s" rev-parse HEAD) == fb56c696973d1fb2ec5cc30279e4e5b462828f97 ]]
+[[ $(git -C "$l" rev-parse HEAD) == 8e5ebe969c2f425740ea51ccae0385171979bde8 ]]
+git -C "$s" diff --quiet HEAD -- packages services/context-service package-lock.json
+git -C "$l" diff --quiet HEAD -- src/kernel
+mkdir -p "$out/llm/src/kernel"/{registry,providers,utils} "$out/ui" "$out/licenses"
+for module in registry/store providers/openai-compatible providers/errors utils/normalize paths fsutil; do
+  cp "$l/src/kernel/$module.js" "$out/llm/src/kernel/$module.js"
+done
+echo '{"type":"module"}' > "$out/llm/package.json"
+python3 - "$out/llm/src/kernel/providers/openai-compatible.js" <<'PY'
+import sys,pathlib
+p=pathlib.Path(sys.argv[1])
+source=p.read_text()
+for before, after in [("method: 'POST',","method: 'POST',\n      signal: AbortSignal.timeout(120000),"),("        stream,","        stream,\n        ...(options.responseFormat ? {response_format: options.responseFormat} : {}),")]:
+    assert source.count(before)==1
+    source=source.replace(before,after)
+p.write_text(source)
+PY
+cp "$s/LICENSE" "$out/licenses/SairiOS"; cp "$l/LICENSE" "$out/licenses/LLM-OS"
+for dep in react react-dom scheduler ajv ajv-formats fast-deep-equal fast-uri json-schema-traverse require-from-string; do
+  file=$(find "$s/node_modules/$dep" -maxdepth 1 -iname 'license*' -print -quit)
+  if [[ -n $file ]]; then cp "$file" "$out/licenses/$dep"; fi
+done
+cp "$work/toolchain/node/LICENSE" "$out/licenses/Node"
+cp "$work/toolchain/node/bin/node" "$out/node.new"; mv "$out/node.new" "$out/node"
+go=${GO:-go}
+CGO_ENABLED=0 "$go" build -trimpath -ldflags="-s -w" -o "$out/context-project" "$src/worker/project.go"
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp"/{dev,bin}
+cp "$out/context-project" "$tmp/bin/"
+cp "${BUSYBOX:-/bin/busybox}" "$tmp/bin/"
+cp "$src/worker/init" "$tmp/init"
+(cd "$tmp" && find . -print0 | sort -z | cpio --null --quiet -o -H newc | gzip -n -6) > "$out/project.gz"
+cp "$src/provider/bridge.py" "$out/"
+es="$s/node_modules/.bin/esbuild"
+export NODE_PATH="$s/node_modules"
+"$es" "$src/src/server.mjs" --bundle --platform=node --target=node24 --format=esm --external:./llm/* --alias:sairi-service="$s/services/context-service/src/service.ts" --outfile="$out/server.mjs"
+"$es" "$src/ui/main.jsx" --bundle --minify --legal-comments=eof --platform=browser --jsx=automatic --alias:sairi-renderer="$s/packages/ui-components/src/renderer.tsx" --define:process.env.NODE_ENV='"production"' --outfile="$out/ui/main.js"
+cp "$src/ui/"{index.html,style.css} "$out/ui/"

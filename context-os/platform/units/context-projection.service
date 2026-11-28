@@ -1,0 +1,22 @@
+[Unit]
+Description=Context OS disposable offline projection VMs
+Requires=opt-compute.mount
+After=opt-compute.mount
+[Service]
+RootDirectory=/opt/compute
+MountAPIVFS=yes
+BindReadOnlyPaths=/usr/lib/context-platform:/srv/context-os/code
+User=65534
+Group=65534
+SupplementaryGroups=kvm
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=HOME=/tmp
+Environment=CONTEXT_INITRD=/srv/context-os/code/project.gz
+ExecStart=/usr/bin/python3 /srv/context-os/code/bridge.py
+PrivateTmp=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+Restart=on-failure
+RestartSec=2
