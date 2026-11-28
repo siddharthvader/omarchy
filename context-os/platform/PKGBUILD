@@ -1,6 +1,6 @@
 pkgname=context-os-platform
 pkgver=0.2.0
-pkgrel=3
+pkgrel=4
 pkgdesc='Context-first desktop, local capability synthesis and disposable worker scheduler for Omarchy'
 arch=('x86_64')
 depends=('context-os>=0.1.0' 'glibc' 'libstdc++')

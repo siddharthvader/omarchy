@@ -31,8 +31,10 @@ function App() {
     [intent, setIntent] = useState(""),
     [tab, setTab] = useState("Workspace"),
     [dialog, setDialog] = useState(null),
-    [busy, setBusy] = useState(false),
-    [tick, redraw] = useState(0);
+    [busy, setBusy] = useState(false);
+  const requestSequence = useRef(0),
+    appliedSequence = useRef(0),
+    mutating = useRef(false);
   const [name, setName] = useState(""),
     [input, setInput] = useState(""),
     [edit, setEdit] = useState(null),
@@ -40,6 +42,15 @@ function App() {
   const [tools, setTools] = useState([]);
   const [examples, setExamples] = useState([]),
     [sample, setSample] = useState(null);
+  async function readContext(key) {
+    if (!key) return;
+    const seq = ++requestSequence.current;
+    const next = await api("contexts/" + key);
+    if (location.hash.slice(1) === key && seq > appliedSequence.current) {
+      appliedSequence.current = seq;
+      setData(next);
+    }
+  }
   const loadList = () => api("contexts").then(setList);
   useEffect(() => {
     loadList().catch((e) => fail(e.message));
@@ -63,32 +74,18 @@ function App() {
     setTab("Workspace");
     if (!cid) return;
     const refresh = () =>
-      api("contexts/" + cid)
-        .then((x) => {
-          if (live) setData(x);
-        })
-        .catch((e) => {
-          if (live) fail(e.message);
-        });
+      readContext(cid).catch((e) => {
+        if (live) fail(e.message);
+      });
     refresh();
-    const timer = setInterval(refresh, 1200);
+    const timer = setInterval(() => {
+      if (!mutating.current) refresh();
+    }, 1200);
     return () => {
       live = false;
       clearInterval(timer);
     };
   }, [cid]);
-  useEffect(() => {
-    let live = true;
-    if (cid)
-      api("contexts/" + cid)
-        .then((x) => {
-          if (live) setData(x);
-        })
-        .catch((e) => fail(e.message));
-    return () => {
-      live = false;
-    };
-  }, [tick, cid]);
   function go(key) {
     location.hash = key || "";
     select(key || "");
@@ -102,16 +99,17 @@ function App() {
     fail("");
   }
   async function doIt(fn) {
-    if (busy) return;
+    if (mutating.current) return;
+    mutating.current = true;
     setBusy(true);
     fail("");
     try {
       await fn();
-      await loadList();
-      redraw((n) => n + 1);
+      await Promise.all([loadList(), readContext(location.hash.slice(1))]);
     } catch (e) {
       fail(e.message);
     } finally {
+      mutating.current = false;
       setBusy(false);
     }
   }
