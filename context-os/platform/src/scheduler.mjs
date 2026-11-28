@@ -1,5 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { createHash } from "node:crypto";
 import {
   one,
@@ -162,17 +164,28 @@ async function fit(t) {
     garment: readPhoto(t.cid, params.garment).toString("base64"),
     photoType: params.photoType,
   };
-  const res = await fetch(
-    (process.env.CONTEXT_FIT_URL || "http://127.0.0.1:8353") + "/fit",
-    {
+  const endpoint = new URL("/fit", process.env.CONTEXT_FIT_URL || "http://127.0.0.1:8353");
+  const payload = Buffer.from(json(body));
+  const request = endpoint.protocol === "https:" ? httpsRequest : httpRequest;
+  // A CPU fitting can take longer than fetch's five-minute response-header limit.
+  const response = await new Promise((resolve, reject) => {
+    const req = request(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: json(body),
+      headers: { "Content-Type": "application/json", "Content-Length": payload.length },
       signal: AbortSignal.timeout(1220000),
-    },
-  );
-  insist(res.ok, "The image worker could not finish the fitting.");
-  const data = Buffer.from((await res.json()).image, "base64");
+    }, resolve);
+    req.on("error", reject);
+    req.end(payload);
+  });
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of response) {
+    size += chunk.length;
+    insist(size <= 2800000, "The fitting response exceeded its size limit.");
+    chunks.push(chunk);
+  }
+  insist(response.statusCode === 200, "The image worker could not finish the fitting.");
+  const data = Buffer.from(JSON.parse(Buffer.concat(chunks).toString()).image, "base64");
   insist(
     data.length > 12 &&
       data.length < 2000000 &&
