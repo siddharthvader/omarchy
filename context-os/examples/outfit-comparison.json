@@ -52,5 +52,8 @@
     "oat-brown": "oat-brown.webp",
     "navy-black": "navy-black.webp",
     "navy-brown": "navy-brown.webp"
-  }
+  },
+  "capabilities": [
+    "photo.fit"
+  ]
 }

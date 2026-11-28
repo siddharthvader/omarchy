@@ -23,7 +23,7 @@ else
 fi
 printf '%s  %s\n' 512ccf7c41525b5a0339235f017c86bd515faa0178c6d762105ddeca9245419c context-os-0.1.0-x86_64.qcow2 | sha256sum -c
 curl -fsSL --retry 3 "$url/$name" -o "$name"
-printf '%s  %s\n' a25355d4fe6ef73d934fae9ca65a42a012d30d5e6b1261018476f4a5ea521d03 "$name" | sha256sum --strict -c -
+printf '%s  %s\n' 27fa15a89f32415867992d43230cb7615a3403a254db45fa52a6bedb65f7dddf "$name" | sha256sum --strict -c -
 qemu-img convert -m 4 -O qcow2 -c -o compression_type=zstd "$name" assembled.qcow2
 qemu-img check assembled.qcow2
 mv assembled.qcow2 "$out"

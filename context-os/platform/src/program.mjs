@@ -63,30 +63,67 @@ function object(properties) {
 }
 const one = (values) => ({ type: "string", enum: [...new Set(values)] });
 export function grammar(fields) {
-  const names = Object.keys(fields);
+  const names = Object.keys(fields),
+    numeric = names.filter((k) => fields[k] === "number");
+  const operations = [
+    object({
+      kind: one(["select"]),
+      columns: { type: "array", minItems: 1, maxItems: 12, items: one(names) },
+    }),
+    object({ kind: one(["count"]), group: one(["", ...names]) }),
+  ];
+  if (numeric.length)
+    operations.push(
+      object({
+        kind: one(["sum"]),
+        field: one(numeric),
+        group: one(["", ...names]),
+      }),
+    );
   return object({
-    title: { ...string, minLength: 1, maxLength: 80 },
-    columns: {
-      type: "array",
-      minItems: 1,
-      maxItems: 12,
-      items: one([...names, "total"]),
-    },
+    operation: { anyOf: operations },
     filters: {
       type: "array",
       maxItems: 4,
       items: object({
         field: one(names),
-        value: { ...string, maxLength: 120 },
+        value: { type: "string", maxLength: 120 },
       }),
     },
-    group: one(["", ...names]),
-    measure: one(["none", "count", "sum"]),
-    numeric: one(["", ...names.filter((k) => fields[k] === "number")]),
     sort: one(["", ...names, "total"]),
     direction: one(["asc", "desc"]),
     display: one(["table", "list", "gallery"]),
+    title: { type: "string", minLength: 1, maxLength: 80 },
   });
+}
+function compile(intent, fields) {
+  const op = intent.operation;
+  const select = op.kind === "select";
+  const group = select ? "" : op.group;
+  const columns = select
+    ? [...new Set(op.columns)]
+    : [...(group ? [group] : []), "total"];
+  if (
+    select &&
+    intent.display === "gallery" &&
+    Object.hasOwn(fields, "asset") &&
+    !columns.includes("asset")
+  )
+    columns.push("asset");
+  return validate(
+    {
+      title: intent.title,
+      columns,
+      filters: intent.filters,
+      group,
+      measure: select ? "none" : op.kind,
+      numeric: op.kind === "sum" ? op.field : "",
+      sort: intent.sort,
+      direction: intent.direction,
+      display: intent.display,
+    },
+    fields,
+  );
 }
 export function validate(program, fields) {
   const p = program,
@@ -181,9 +218,46 @@ export function plain(fields, title = "Records") {
 }
 export async function synthesize(intent, fields, previous) {
   const system =
-    'Design a read-only JSON data program for the requested view. Use only the input fields. Output exactly the requested JSON. For a plain view use measure none, group and numeric empty. Sum or count yields columns [group,"total"], or ["total"] for an ungrouped aggregate. Set numeric only for sum. Filters are equality tests, joined by AND. Filter values are strings including booleans. Sort only a displayed column. Use gallery for comparing photos and include the asset field. When modifying an earlier view preserve unrelated settings.';
+    "Generate a data query for the user's intent. Choose SELECT to show, compare, filter, sort or list individual records. Choose COUNT only if the user asks how many. Choose SUM only if the user asks to add numbers. The group field is empty unless grouping was requested. Filters are exact string equality and combine with AND. Boolean values are the strings true and false. Omit filters that the user did not ask for. Set sort to an empty string unless sorting was requested. For an aggregate, sort total means the computed total. A gallery shows individual photos and must include asset. A previous view gives context for a requested edit. Reply with one JSON object.";
   const messages = [
     { role: "system", content: system },
+    {
+      role: "user",
+      content: JSON.stringify({
+        fields: { name: "string", color: "string", asset: "string" },
+        request: "Compare the blue samples as photos and show their names.",
+      }),
+    },
+    {
+      role: "assistant",
+      content: JSON.stringify({
+        operation: { kind: "select", columns: ["name", "color", "asset"] },
+        filters: [{ field: "color", value: "blue" }],
+        sort: "",
+        direction: "asc",
+        display: "gallery",
+        title: "Blue samples",
+      }),
+    },
+    {
+      role: "user",
+      content: JSON.stringify({
+        fields: { category: "string", amount: "number", approved: "boolean" },
+        request:
+          "Sum approved amounts per category and rank the totals, highest first.",
+      }),
+    },
+    {
+      role: "assistant",
+      content: JSON.stringify({
+        operation: { kind: "sum", field: "amount", group: "category" },
+        filters: [{ field: "approved", value: "true" }],
+        sort: "total",
+        direction: "desc",
+        display: "table",
+        title: "Approved amounts by category",
+      }),
+    },
     {
       role: "user",
       content: JSON.stringify({
@@ -216,7 +290,7 @@ export async function synthesize(intent, fields, previous) {
       },
     );
     try {
-      return validate(JSON.parse(raw), fields);
+      return compile(JSON.parse(raw), fields);
     } catch (error) {
       last = error;
       messages.push(

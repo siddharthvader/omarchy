@@ -1,7 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkRows, insist } from "./program.mjs";
-import { appendRows, one, run, saveArtifact } from "./database.mjs";
+import {
+  appendRows,
+  one,
+  run,
+  saveArtifact,
+  register,
+  capability,
+  all,
+} from "./database.mjs";
 
 const dir = process.env.CONTEXT_EXAMPLES || "/usr/share/context-os/examples";
 const media = process.env.CONTEXT_MEDIA || "/usr/lib/context-os/static/media";
@@ -46,4 +54,38 @@ export function importExample(cid, key) {
   for (const [alias, file] of Object.entries(p.photos || {}))
     importPhoto(cid, alias, file);
   appendRows(cid, p.rows);
+  for (const key of p.capabilities || []) enableTool(cid, key);
+}
+
+const toolDir =
+  process.env.CONTEXT_TOOLS || "/usr/share/context-os/capabilities";
+const tools = new Map();
+if (existsSync(toolDir))
+  for (const file of readdirSync(toolDir).sort()) {
+    if (!/^[a-z0-9-]+[.]json$/.test(file)) continue;
+    const tool = JSON.parse(readFileSync(join(toolDir, file), "utf8"));
+    insist(
+      tool.id === "photo.fit" &&
+        tool.action === "fit" &&
+        Array.isArray(tool.inputs),
+      "Unknown system capability adapter.",
+    );
+    tools.set(tool.id, tool);
+  }
+export const availableTools = () => Array.from(tools.values());
+export function enableTool(cid, key) {
+  const tool = tools.get(key);
+  insist(tool, "This system capability is unavailable.");
+  return register(cid, tool.program, "system", null, tool.action);
+}
+export function enabledTool(cid, action) {
+  for (const row of all(
+    "SELECT hash FROM p_caps WHERE cid=? AND kind=?",
+    cid,
+    action,
+  )) {
+    const p = capability(cid, row.hash, action);
+    if (tools.get(p.operator)?.action === action) return row.hash;
+  }
+  throw Error("Add this capability to the context before running it.");
 }

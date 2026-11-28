@@ -1,0 +1,14 @@
+{
+  "id": "photo.fit",
+  "action": "fit",
+  "title": "Try on a garment",
+  "submit": "Request fitting",
+  "summary": "Send two selected photos to the local FASHN VTON model and save the generated photo in this context.",
+  "program": {"title":"Virtual garment fitting","operator":"photo.fit","version":1,"model":"FASHN VTON v1.5"},
+  "inputs": [
+    {"name":"person","label":"Person photo","kind":"photo"},
+    {"name":"garment","label":"Garment photo","kind":"photo"},
+    {"name":"photoType","label":"Garment photo type","kind":"choice","choices":[{"value":"model","label":"On a person"},{"value":"flat-lay","label":"Flat lay"}]},
+    {"name":"label","label":"Result name","kind":"text","maxLength":80,"default":"New fitting"}
+  ]
+}

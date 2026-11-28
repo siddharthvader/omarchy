@@ -10,7 +10,7 @@ mkdir "$work/payload"
 for entry in node server.mjs context-project project.gz bridge.py llm ui licenses; do
   cp -a "$payload/$entry" "$work/payload/"
 done
-cp -r "$src/../examples" "$src/units" "$src/PKGBUILD" "$work/"
+cp -r "$src/../capabilities" "$src/../examples" "$src/units" "$src/PKGBUILD" "$work/"
 chown -R 65534:65534 "$work"
 chroot "$mnt" runuser -u nobody -- bash -c 'cd "$1"; makepkg --nodeps --noconfirm' bash "$inside"
 pkg=$(find "$work" -maxdepth 1 -name '*.pkg.tar.zst' -printf '%f\n')

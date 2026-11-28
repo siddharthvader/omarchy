@@ -37,11 +37,15 @@ function App() {
     [input, setInput] = useState(""),
     [edit, setEdit] = useState(null),
     [provider, setProvider] = useState("");
+  const [tools, setTools] = useState([]);
   const [examples, setExamples] = useState([]),
     [sample, setSample] = useState(null);
   const loadList = () => api("contexts").then(setList);
   useEffect(() => {
     loadList().catch((e) => fail(e.message));
+    api("tools")
+      .then(setTools)
+      .catch((e) => fail(e.message));
     api("examples")
       .then(setExamples)
       .catch((e) => fail(e.message));
@@ -148,6 +152,8 @@ function App() {
     isTemplate = c?.type === "crystallized",
     jobs = (data?.tasks || []).slice().sort(newest),
     assets = data?.artifacts || [];
+  const hasTool = (t) =>
+    data?.capabilities.some((x) => x.program?.operator === t.id);
   const photos = [
     ...new Set(
       (data?.records || []).map((r) => r.values.asset).filter(Boolean),
@@ -257,7 +263,7 @@ function App() {
                   <p>
                     {p
                       ? describe(p)
-                      : "Send the two selected photos to the local fitting model and save the result in this context."}
+                      : tools.find((t) => t.action === j.kind)?.summary}
                   </p>
                   <button
                     className="primary"
@@ -292,8 +298,8 @@ function App() {
     );
   }
   function describe(p) {
-    if (p.operator === "photo.fit")
-      return "Generate an image from two selected photos with FASHN VTON v1.5.";
+    if (p.operator)
+      return tools.find((t) => t.id === p.operator)?.summary || p.title;
     return [
       p.measure === "none"
         ? "Show " + p.columns.join(", ")
@@ -400,50 +406,55 @@ function App() {
             ))}
           </div>
         )}
-        {photos.length >= 1 && (
-          <form
-            className="fit"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const body = Object.fromEntries(new FormData(e.currentTarget));
-              doIt(async () => {
-                await act("fit", body);
-                setTab("Activity");
-              });
-            }}
-          >
-            <h3>Try on a garment</h3>
-            {["person", "garment"].map((k) => (
-              <label key={k}>
-                {k === "person" ? "Person photo" : "Garment photo"}
-                <select name={k}>
-                  {photos.map((x) => (
-                    <option key={x} value={x}>
-                      {assets.find((a) => a.id === x)?.label || x}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-            <label>
-              Garment photo type
-              <select name="photoType">
-                <option value="model">On a person</option>
-                <option value="flat-lay">Flat lay</option>
-              </select>
-            </label>
-            <label>
-              Result name
-              <input
-                name="label"
-                required
-                maxLength={80}
-                defaultValue="New fitting"
-              />
-            </label>
-            <button>Request fitting</button>
-          </form>
-        )}
+        {photos.length > 0 &&
+          tools.filter(hasTool).map((tool) => (
+            <form
+              key={tool.id}
+              className="fit"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const values = Object.fromEntries(
+                  new FormData(e.currentTarget),
+                );
+                doIt(async () => {
+                  await act(tool.action, values);
+                  setTab("Activity");
+                });
+              }}
+            >
+              <h3>{tool.title}</h3>
+              {tool.inputs.map((field) => (
+                <label key={field.name}>
+                  {field.label}
+                  {field.kind === "photo" ? (
+                    <select name={field.name}>
+                      {photos.map((key) => (
+                        <option key={key} value={key}>
+                          {assets.find((a) => a.id === key)?.label || key}
+                        </option>
+                      ))}
+                    </select>
+                  ) : field.kind === "choice" ? (
+                    <select name={field.name}>
+                      {field.choices.map((choice) => (
+                        <option key={choice.value} value={choice.value}>
+                          {choice.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      name={field.name}
+                      required
+                      maxLength={field.maxLength}
+                      defaultValue={field.default || ""}
+                    />
+                  )}
+                </label>
+              ))}
+              <button>{tool.submit}</button>
+            </form>
+          ))}
       </>
     );
   }
@@ -641,6 +652,23 @@ function App() {
                   {tab === "Capabilities" && (
                     <>
                       <h2>Saved capabilities</h2>
+                      {tools
+                        .filter((t) => !hasTool(t))
+                        .map((t) => (
+                          <article className="job" key={t.id}>
+                            <div className="row">
+                              <strong>{t.title}</strong>
+                              <button
+                                onClick={() =>
+                                  doIt(() => act("enabletool", { id: t.id }))
+                                }
+                              >
+                                Add to context
+                              </button>
+                            </div>
+                            <p>{t.summary}</p>
+                          </article>
+                        ))}
                       {data.capabilities.length === 0 && (
                         <p className="empty">
                           Generate a view to add its capability here.
@@ -650,7 +678,7 @@ function App() {
                         <article key={x.hash} className="job">
                           <div className="row">
                             <strong>{x.program.title}</strong>
-                            {x.kind === "fit" ? (
+                            {x.program.operator ? (
                               <button onClick={() => setTab("Photos")}>
                                 Choose photos
                               </button>

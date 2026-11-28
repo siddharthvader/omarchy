@@ -1,6 +1,6 @@
 # Context OS platform
 
-Context OS boots Omarchy into a workspace of durable contexts. A context owns its records, decisions, generated capabilities, saved views, photos and worker history. The desktop can start empty. Studio hours and Wedding weekend are ordinary sample packs in [the examples directory](../examples).
+Context OS boots Omarchy into a workspace of durable contexts. A context owns its records, approvals, generated capabilities, saved views, photos and worker history. The desktop can start empty. Studio hours and Wedding weekend are ordinary sample packs in [the examples directory](../examples).
 
 ## What runs in the guest
 
@@ -10,7 +10,7 @@ Context OS boots Omarchy into a workspace of durable contexts. A context owns it
 | Synthesis and registry | LLM OS's OpenAI-compatible provider calls the guest's local Qwen model. Its content-addressed registry publishes and reopens generated programs. The build adds a request deadline and structured response format to the pinned provider. Context OS verifies the full SHA-256 and context membership on lookup. [Pinned LLM OS source](https://github.com/DayZAnder/llm-os/tree/8e5ebe969c2f425740ea51ccae0385171979bde8) |
 | Scheduler and permissions | One SQLite database on the state volume owns contexts, row revisions, one-use grants, task status, results and active views. Model plans have typed fields, equality predicates, sorting, group/count/sum operations and presentation. The owner reviews a plan before a worker receives its minimal field projection. Cancelled and stale tasks cannot replace the current view. |
 | Worker providers | The default provider boots a temporary Linux kernel and initramfs with a static projection binary, one vCPU, 256 MiB RAM and no NIC or writable disk. With a private Mola bridge credential, the same scheduler gives the same program to a freshly booted Mola machine. The bridge checks readiness, transfers only the projection, runs a fixed binary, collects the output and deletes the machine before acknowledging success. [Pinned Mola source](https://github.com/obaid/mola-core/tree/e5ca2d24d9fef004d5c34136f8158c48c5ff9636) |
-| Photo fitting | The separate image capability sends two selected photos to the local FASHN runtime after approval, then writes a generated image to the originating context. The image model uses the guest's CPU. |
+| Photo fitting | The optional photo-fit manifest declares its inputs, choices and approval text. The shell renders those fields from the catalog. The image adapter sends two selected photos to the local FASHN runtime after approval, then writes a generated image to the originating context. The image model uses the guest's CPU. |
 
 The single-user context service binds to guest loopback. Public sample media is copied into the importing context. The separate registry volume path is on the same state disk as SQLite. It stores generated program content and lineage. Scope checks and grants live in SQLite. The kernel and desktop image can be replaced while the state volume stays attached.
 
@@ -20,6 +20,10 @@ The single-user context service binds to guest loopback. Public sample media is 
 2. Paste an array of records. For example, use `[{"team":"Design","hours":4,"status":"open"},{"team":"Design","hours":3,"status":"open"},{"team":"Design","hours":9,"status":"closed"}]`.
 3. Ask for **Sum hours by team for open status records and sort by total descending**. Review the generated operation in **Activity**, choose **Approve once**, and open the saved view. The result is Design, 7.
 4. **Capabilities → Run again** reuses the stored program. Each execution asks for a fresh grant. **Save as template** retains the transform and field names. When starting a new context from a template, supply fresh filter values and records.
+
+## Optional capabilities
+
+Sample packs can enable a system capability by identifier. In a blank context, use **Capabilities → Add to context** to enable one explicitly. The same form renderer handles photo inputs, enumerated choices and text fields. A newly created context has an empty capability registry. [Photo-fitting contract](../capabilities/photo-fit.json) · [Outfit sample pack](../examples/outfit-comparison.json)
 
 ## Outfit demonstration
 

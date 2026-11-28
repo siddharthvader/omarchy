@@ -29,7 +29,13 @@ import {
 import { insist, checkRows, validate } from "./program.mjs";
 import { tick, recover, readPhoto, backend, scope } from "./scheduler.mjs";
 
-import { examples, importExample } from "./catalog.mjs";
+import {
+  examples,
+  importExample,
+  availableTools,
+  enableTool,
+  enabledTool,
+} from "./catalog.mjs";
 
 const base = dirname(fileURLToPath(import.meta.url)),
   port = Number(process.env.CONTEXT_PORT || 8271);
@@ -230,6 +236,7 @@ async function action(cid, op, b) {
     register(template.id, clean, "cached");
     return { id: template.id };
   }
+  if (op === "enabletool") return { hash: enableTool(cid, b.id) };
   if (op === "photo") {
     const key = text(b.label, 80),
       bytes = Buffer.from(text(b.data, 2700000), "base64");
@@ -247,18 +254,7 @@ async function action(cid, op, b) {
     const label = text(b.label, 80);
     insist(["model", "flat-lay"].includes(b.photoType), "Unknown photo type.");
     for (const k of [b.person, b.garment]) readPhoto(cid, text(k, 80));
-    const hash = register(
-      cid,
-      {
-        title: "Virtual garment fitting",
-        operator: "photo.fit",
-        version: 1,
-        model: "FASHN VTON v1.5",
-      },
-      "system",
-      null,
-      "fit",
-    );
+    const hash = enabledTool(cid, op);
     return {
       id: task(
         cid,
@@ -306,6 +302,7 @@ const server = createServer(async (req, res) => {
       );
     const path = new URL(req.url, "http://" + host).pathname;
     if (req.method === "GET") {
+      if (path === "/api/tools") return send(200, availableTools());
       if (path === "/api/examples") return send(200, examples());
       if (path === "/api/health")
         return send(200, { version: "0.2.0", backend: backend() });

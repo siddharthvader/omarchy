@@ -290,7 +290,13 @@ export async function migrate() {
         ...all("SELECT title,body FROM notes WHERE context_id=?", old.id),
       );
     if (source.length) appendRows(cid, source);
-    const { importPhoto } = await import("./catalog.mjs");
+    const { importPhoto, availableTools, enableTool } =
+      await import("./catalog.mjs");
+    if (
+      source.some((r) => r.asset) &&
+      availableTools().some((t) => t.id === "photo.fit")
+    )
+      enableTool(cid, "photo.fit");
     for (const row of source.filter((r) => r.asset))
       importPhoto(cid, row.asset, row.asset + ".webp");
     if (one("SELECT 1 FROM sqlite_master WHERE name='fittings'")) {
