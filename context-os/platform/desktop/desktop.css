@@ -1,6 +1,6 @@
 window { background: #171d1d; color: #edf2e9; font-family: "Inter", sans-serif; }
 label { font-size: 14px; }
-.brand { font-size: 27px; font-weight: 600; }
+.brand { font-size: 19px; font-weight: 600; }
 .muted { color: #aab7ad; font-size: 13px; }
 .section { font-size: 16px; font-weight: 600; padding-top: 8px; }
 .shortcut { color: #88998e; font-size: 12px; }
@@ -12,3 +12,5 @@ entry, combobox button { background: #202823; color: #f1f4ed; border: 1px solid 
 
 .headline { font-size: 24px; font-weight: 500; margin: 8px 0; }
 expander { color: #aab7ad; font-size: 13px; padding: 6px 0; }
+
+entry { font-size: 18px; min-height: 40px; }

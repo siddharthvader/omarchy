@@ -23,6 +23,8 @@ db.exec(
 );
 db.exec(
   [
+    "CREATE TABLE IF NOT EXISTS p_routes(id TEXT PRIMARY KEY,body TEXT NOT NULL,task TEXT)",
+    "CREATE TABLE IF NOT EXISTS p_execution(task TEXT PRIMARY KEY,cid TEXT NOT NULL,body TEXT NOT NULL)",
     "CREATE TABLE IF NOT EXISTS p_contexts(id TEXT PRIMARY KEY,doc TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,active TEXT)",
     "CREATE TABLE IF NOT EXISTS p_records(id INTEGER PRIMARY KEY,cid TEXT NOT NULL REFERENCES p_contexts(id),body TEXT NOT NULL)",
     "CREATE INDEX IF NOT EXISTS p_record_owner ON p_records(cid,id)",
@@ -198,6 +200,18 @@ export function updateTask(key, status, detail = "", hash = null) {
     key,
   );
 }
+export function execution(taskId, phase, data = {}) {
+  const owner = one("SELECT cid FROM p_tasks WHERE id=?",taskId);
+  if (!owner) return;
+  const previous = one("SELECT body FROM p_execution WHERE task=?",taskId);
+  const current = previous ? parse(previous.body) : {task:taskId,events:[]};
+  const at = now();
+  const events = [...current.events, {phase,at}].slice(-20);
+  const next = {...current,...data,phase,events,updated:at};
+  run("INSERT INTO p_execution VALUES(?,?,?) ON CONFLICT(task) DO UPDATE SET body=excluded.body",
+    taskId,owner.cid,json(next));
+  return next;
+}
 export async function detail(cid) {
   const c = await contexts.get(cid);
   insist(c, "Context is unavailable.");
@@ -222,6 +236,7 @@ export async function detail(cid) {
       "SELECT task,revision,hash,scope,approved FROM p_grants WHERE cid=? ORDER BY approved DESC LIMIT 40",
       cid,
     ).map((g) => ({ ...g, scope: parse(g.scope) })),
+    executions: all("SELECT body FROM p_execution WHERE cid=? ORDER BY rowid DESC LIMIT 40",cid).map(r=>parse(r.body)),
     artifacts: all(
       "SELECT a.id,a.label,m.alias FROM p_artifacts a LEFT JOIN p_media m ON m.aid=a.id AND m.cid=a.cid WHERE a.cid=?",
       cid,

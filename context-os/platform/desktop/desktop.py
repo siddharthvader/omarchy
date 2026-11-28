@@ -21,7 +21,7 @@ def api(path, body=None):
     raw = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(API+path, data=raw, headers={"Content-Type":"application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=15) as response:
+        with urllib.request.urlopen(req, timeout=120) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
         raise ValueError(json.load(error).get("error", str(error))) from error
@@ -53,6 +53,9 @@ class Desktop(Gtk.Application):
         self.refreshing = False
         self.refresh_again = False
         self.busy = False
+        self.search_state = None
+        self.route = None
+        self.launch_task = None
         try:
             self.session = json.loads(STATE.read_text())
         except (OSError, ValueError):
@@ -69,7 +72,6 @@ class Desktop(Gtk.Application):
 
     def do_activate(self):
         if self.window:
-            self.adopt_active_app()
             self.window.present()
             self.prompt.grab_focus()
             self.refresh()
@@ -78,7 +80,7 @@ class Desktop(Gtk.Application):
         css.load_from_path("/usr/lib/context-platform/desktop.css")
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.window = Gtk.ApplicationWindow(application=self, title="Context OS")
-        self.window.set_default_size(570, 700)
+        self.window.set_default_size(780, 540)
         self.window.connect("delete-event", lambda *args: self.hide())
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         outer.set_border_width(22)
@@ -88,15 +90,18 @@ class Desktop(Gtk.Application):
         heading.pack_end(button("Desktop", self.hide), False, False, 0)
         outer.pack_start(heading, False, False, 0)
         outer.pack_start(label("What would you like to do?", "headline"), False, False, 0)
-        self.prompt = Gtk.Entry(placeholder_text="Describe what you need. An app will open.")
+        self.prompt = Gtk.Entry(placeholder_text="Ask across your files and workspaces…")
         self.prompt.set_max_length(700)
         self.prompt.connect("activate", lambda _: self.request_app())
-        outer.pack_start(self.prompt, False, False, 0)
+        self.prompt.connect("changed", self.prompt_changed)
+        prompt_row = Gtk.Box(spacing=10)
+        prompt_row.pack_start(self.prompt, True, True, 0)
+        self.build = button("Open app", self.request_app, "primary")
+        prompt_row.pack_end(self.build, False, False, 0)
+        outer.pack_start(prompt_row, False, False, 0)
         self.summary = label("", "muted")
         outer.pack_start(self.summary, False, False, 0)
-        self.build = button("Open app", self.request_app, "primary")
-        outer.pack_start(self.build, False, False, 0)
-        outer.pack_start(label("Runs a read-only app with these files.", "muted"), False, False, 0)
+
 
         self.sources = Gtk.Expander(label="Files & history")
         controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -140,6 +145,7 @@ class Desktop(Gtk.Application):
         self.busy = False
         self.refreshing = False
         self.build.set_sensitive(True)
+        self.search_state = "error"
         self.status.set_text(message)
         self.window.present()
         return False
@@ -188,7 +194,8 @@ class Desktop(Gtk.Application):
             self.build.set_sensitive(not self.busy)
             tasks = detail["tasks"]
             pending = [t for t in tasks if t["status"] in ("requested","designing","approval","queued","running")]
-            self.status.set_text("Opening your app…" if pending else "")
+            if not self.search_state:
+                self.status.set_text("Opening your app…" if pending else "")
             for t in pending[:3]:
                 card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
                 card.get_style_context().add_class("card")
@@ -212,15 +219,24 @@ class Desktop(Gtk.Application):
                 row.pack_end(button("Open", lambda c=cap: self.launch(self.cid,c["hash"])), False, False, 0)
                 self.content.pack_start(row, False, False, 0)
             recent = tasks[0] if tasks else None
-            if recent and recent["status"] in ("failed","stale"):
+            if recent and recent["status"] in ("failed","stale") and not self.search_state:
                 self.status.set_text(recent["detail"])
             for task in tasks:
                 key = task["id"]+":"+task["status"]
-                if self.ready and key not in self.observed and task["status"]=="done" and task["kind"]=="projection":
+                watched = task["id"] == self.launch_task
+                if task["status"]=="done" and task["kind"]=="projection" and (watched or (not self.search_state and self.ready and key not in self.observed)):
+                    self.busy = False
+                    self.search_state = None
+                    self.launch_task = None
+                    self.prompt.set_text("")
+                    self.build.set_sensitive(True)
                     self.launch(self.cid,task["hash"])
+                elif watched and task["status"] in ("failed","stale","cancelled"):
+                    self.launch_task = None
+                    self.failed(task.get("detail") or "This request did not complete.")
                 self.observed.add(key)
         self.ready = True
-        self.content.show_all()
+        self.render_global()
         if self.refresh_again:
             self.refresh_again = False
             self.refresh()
@@ -241,44 +257,105 @@ class Desktop(Gtk.Application):
                     self.launch(cid,key,remember=False)
         self.refresh()
 
-    def adopt_active_app(self):
-        # The focused app's data is the starting point when invoking the OS prompt.
-        try:
-            client = json.loads(subprocess.check_output(["hyprctl", "-j", "activewindow"]))
-            args = Path(f'/proc/{client["pid"]}/cmdline').read_bytes().decode().split("\0")
-            app = next((arg[6:] for arg in args if arg.startswith("--app=http://127.0.0.1:8271/")), "")
-            cid = parse_qs(urlparse(app).query).get("context", [""])[0]
-            if CID.fullmatch(cid) and cid != self.cid:
-                self.cid = cid
-                self.ready = False
-                self.session["current"] = cid
-                self.save()
-        except (OSError, KeyError, ValueError, subprocess.CalledProcessError):
-            pass
-
     def workspace(self, cid):
         assert CID.fullmatch(cid)
         subprocess.run(["hyprctl","dispatch",f'hl.dsp.focus({{ workspace = "name:context-{cid[4:12]}" }})'], stdout=subprocess.DEVNULL, check=True)
+
+    def prompt_changed(self, _):
+        if not self.busy and self.search_state in ("choosing","missing","error"):
+            self.route = None
+            self.search_state = None
+            self.render_global()
 
     def request_app(self):
         intent = self.prompt.get_text().strip()
         if not intent or self.busy:
             return
-        if not self.detail or not self.detail["records"]:
-            self.sources.set_expanded(True)
-            self.status.set_text("Add records or choose example data, then open your app.")
-            return
         self.busy = True
+        self.route = None
+        self.launch_task = None
+        self.search_state = "searching"
         self.build.set_sensitive(False)
-        self.status.set_text("Designing your app…")
-        cid = self.cid
-        revision = self.detail["revision"]
-        self.background(lambda: api("contexts/"+cid+"/launch", {"intent":intent,"revision":revision}), self.requested)
+        self.render_global()
+        self.background(lambda: api("discover", {"intent":intent}), self.discovered)
 
-    def requested(self, _):
-        self.busy = False
-        self.prompt.set_text("")
+    def discovered(self, route):
+        self.route = route
+        if route["status"] == "match":
+            self.choose_source(route["candidates"][0]["id"])
+        else:
+            self.busy = False
+            self.search_state = "choosing" if route["status"]=="choose" else "missing"
+            self.build.set_sensitive(True)
+            self.render_global()
+
+    def choose_source(self, cid):
+        self.busy = True
+        self.search_state = "opening"
+        self.build.set_sensitive(False)
+        self.render_global()
+        route_id = self.route["id"]
+        self.background(lambda: api("open", {"route":route_id,"context":cid}), self.requested)
+
+    def requested(self, result):
+        self.cid = result["context"]
+        self.launch_task = result["task"]
+        self.session["current"] = self.cid
+        self.save()
+        self.search_state = "running"
+        self.ready = False
         self.refresh()
+
+    def render_global(self):
+        self.summary.set_text("Searches all saved workspaces · No workspace selection needed")
+        state = self.search_state
+        if state == "error":
+            return
+        for child in self.content.get_children():
+            self.content.remove(child)
+        def add(text, style=None):
+            self.content.pack_start(label(text, style), False, False, 0)
+        if state == "searching":
+            self.status.set_text("Finding the relevant files…")
+            add("Reading source names, fields and labels with the local model.", "muted")
+        elif state in ("choosing", "missing"):
+            self.status.set_text("Which source did you mean?" if state=="choosing" else "No matching data yet")
+            add(self.route["reason"], "muted")
+            for source in self.route["candidates"]:
+                text = source["name"]+" · "+str(source["records"])+" records"
+                self.content.pack_start(button(text, lambda cid=source["id"]:self.choose_source(cid)), False, False, 0)
+            if state=="choosing":
+                add("No sandbox starts until you choose a source.", "muted")
+        elif state in ("opening","running"):
+            self.status.set_text("Preparing your app…")
+            detail = self.detail if self.detail and self.detail["context"]["id"]==self.cid else None
+            receipt = next((e for e in (detail or {}).get("executions",[]) if e["task"]==self.launch_task), {})
+            source = receipt.get("source")
+            if source:
+                add("Found "+source["name"]+" · "+str(source["records"])+" records", "section")
+                add(receipt.get("reason",""), "muted")
+            phase = receipt.get("phase", "designing")
+            names = {"matched":"Source matched", "designing":"Designing the app",
+                "planned":"App ready to compute", "starting":"Starting a temporary sandbox",
+                "booting":"Booting an isolated VM", "ready":"Sandbox ready",
+                "computing":"Computing with selected fields", "destroying":"Removing the sandbox",
+                "destroyed":"Sandbox destroyed · Saving the app", "saved":"App saved · Opening",
+                "failed":"App could not finish"}
+            add(names.get(phase,phase), "section")
+            if receipt.get("worker"):
+                resources = receipt.get("resources",{})
+                add((receipt.get("backend","")+" · "+receipt["worker"][:12]).upper(), "muted")
+                if resources:
+                    add(str(resources.get("vcpus",1))+" CPU · "+str(resources.get("memoryMB",0))+" MB RAM · Temporary disk", "muted")
+            if receipt.get("fields"):
+                add("Read-only access: "+", ".join(receipt["fields"]), "muted")
+            add("The app stays. Its computation environment is removed.", "muted")
+        else:
+            self.status.set_text("")
+            add("One prompt. The right files. An app of its own.", "section")
+            add("Context OS finds relevant data, computes in a temporary sandbox, then keeps your app and removes the sandbox.", "muted")
+            add("Super + Shift + Space works from any desktop or app.", "muted")
+        self.content.show_all()
 
     def decide(self, task, decision):
         cid = self.cid

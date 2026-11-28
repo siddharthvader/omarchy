@@ -5,6 +5,7 @@ import { request as httpsRequest } from "node:https";
 import { createHash } from "node:crypto";
 import {
   one,
+  execution,
   all,
   run,
   now,
@@ -68,6 +69,7 @@ export function readPhoto(cid, key) {
   return Buffer.from(a.body);
 }
 async function plan(t) {
+  await transaction(()=>execution(t.id,"designing"));
   const rows = values(t.cid),
     fields = checkRows(rows);
   const previous = meta(t.cid).active;
@@ -86,6 +88,7 @@ async function plan(t) {
       );
     const parent = previous ? view(t.cid, previous).hash : null;
     const hash = register(t.cid, p, "Qwen2.5-3B-Instruct", parent);
+    execution(t.id,"planned",{fields:scope(p),appTitle:p.title});
     if (parse(t.params).launch === true) {
       // A launch prompt authorizes one validated, read-only projection at this revision.
       // This path cannot authorize fitting or another tool kind.
@@ -119,11 +122,12 @@ async function project(t) {
       kind === "mola"
         ? process.env.CONTEXT_MOLA_URL || "http://127.0.0.1:8365"
         : process.env.CONTEXT_QEMU_URL || "http://127.0.0.1:8364";
-  const headers = { "Content-Type": "application/json" };
+  const headers = { "Content-Type": "application/json", Accept: "application/x-ndjson" };
   if (kind === "mola")
     headers.Authorization = "Bearer " + readFileSync(bridgeKey, "utf8").trim();
   const envelope = json({ id: t.id, program: p, rows: input });
   const expectedHash = createHash("sha256").update(envelope).digest("hex");
+  await transaction(()=>execution(t.id,"starting",{backend:kind,fields}));
   const res = await fetch(url + "/project", {
     method: "POST",
     headers,
@@ -131,7 +135,35 @@ async function project(t) {
     signal: AbortSignal.timeout(300000),
   });
   insist(res.ok, "Worker provider returned " + res.status + ".");
-  const result = await res.json();
+  let result;
+  if (res.headers.get("content-type")?.startsWith("application/x-ndjson")) {
+    const decoder = new TextDecoder();
+    let buffer="", total=0;
+    for await (const chunk of res.body) {
+      total+=chunk.length;
+      insist(total<=2800000,"Worker response exceeded the size limit.");
+      buffer+=decoder.decode(chunk,{stream:true});
+      let end;
+      while ((end=buffer.indexOf("\n"))>=0) {
+        const line=buffer.slice(0,end); buffer=buffer.slice(end+1);
+        if (!line.trim()) continue;
+        const event=parse(line);
+        if (event.phase==="failed") throw Error(event.error);
+        if (event.phase==="complete") { result=event; continue; }
+        insist(["booting","ready","computing","destroying","destroyed"].includes(event.phase),"Invalid sandbox event.");
+        insist(event.backend===kind && typeof event.worker==="string" && event.worker.length<120,"Invalid sandbox identity.");
+        await transaction(()=>execution(t.id,event.phase,{
+          backend:kind,worker:event.worker,
+          ...(event.resources?{resources:event.resources}:{}),
+          ...(event.deletionVerified?{deletionVerified:true}:{})
+        }));
+      }
+    }
+    insist(result,"Worker did not report a completed result.");
+  } else {
+    result = await res.json();
+    if (result.destroyed) await transaction(()=>execution(t.id,"destroyed",{backend:kind,worker:result.worker}));
+  }
   insist(
     result.task === t.id &&
       result.requestSha256 === expectedHash &&
@@ -159,6 +191,7 @@ async function project(t) {
         "A newer revision is active. The worker result was discarded.",
       );
     await commitView(t.cid, t.id, t.hash, p, result.rows, proof);
+    execution(t.id,"saved",{rows:result.rows.length});
     updateTask(t.id, "done", "Saved the view and destroyed the worker.");
   });
 }
@@ -248,8 +281,10 @@ export async function tick() {
     await fn(t);
   } catch (e) {
     await transaction(() => {
-      if (current(t, "running") || current(t, "designing"))
+      if (current(t, "running") || current(t, "designing")) {
+        execution(t.id,"failed");
         updateTask(t.id, "failed", String(e.message).slice(0, 240));
+      }
     });
   } finally {
     inflight.delete(t.id);

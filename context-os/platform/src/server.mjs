@@ -4,6 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   changes,
+  execution,
   view,
   contexts,
   yes,
@@ -28,6 +29,7 @@ import {
   saveArtifact,
   updateTask,
 } from "./database.mjs";
+import { discover, readRoute } from "./discovery.mjs";
 import { insist, checkRows, validate, documentFor } from "./program.mjs";
 import { tick, recover, readPhoto, backend, scope } from "./scheduler.mjs";
 
@@ -366,6 +368,24 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST") {
       const b = await bodyOf(req);
+      if (path === "/api/discover")
+        return send(200, await discover(text(b.intent,700)));
+      if (path === "/api/open") {
+        const result = await transaction(async () => {
+          const {route,source,task:existing} = readRoute(b.route,b.context);
+          if (existing) {
+            const original = one("SELECT cid FROM p_tasks WHERE id=?",existing);
+            insist(original?.cid===source.id,"This search was already opened with another source.");
+            return {context:source.id,task:existing,source,reason:route.reason};
+          }
+          insist(meta(source.id)?.revision===source.revision,"The source changed. Submit the prompt again.");
+          const opened = await action(source.id,"launch",{intent:route.intent,revision:source.revision});
+          run("UPDATE p_routes SET task=? WHERE id=?",opened.id,route.id);
+          execution(opened.id,"matched",{source:{id:source.id,name:source.name,records:source.records},reason:route.reason});
+          return {context:source.id,task:opened.id,source,reason:route.reason};
+        });
+        return send(200,result);
+      }
       if (path === "/api/contexts")
         return send(
           201,

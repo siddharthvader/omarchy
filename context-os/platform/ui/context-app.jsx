@@ -33,6 +33,7 @@ export function ContextApp({api, cid, hash}) {
   if(!data)return <main className="standalone"><p>{error||"Opening app…"}</p></main>;
   const tool=data.app.kind==="fit";
   const current=data.view;
+  const receipt=data.executions?.find(e=>e.task===current?.task);
   const photos=[...new Set([...data.records.map(r=>r.values.asset).filter(Boolean),...data.artifacts.map(a=>a.alias||a.id)])];
   const media=id=>"/api/"+route+"/media/"+encodeURIComponent(id);
   const tasks=data.tasks.filter(t=>t.kind===(tool?"fit":"projection"));
@@ -43,6 +44,21 @@ export function ContextApp({api, cid, hash}) {
       <div><span className="context-name">{data.context.name}</span><h1>{data.app.program.title}</h1></div>
       <span className="saved-state">Saved in context</span>
     </header>
+    {receipt&&<section className="execution-receipt">
+      <div className="receipt-heading"><strong>{receipt.deletionVerified?"Sandbox destroyed · App saved":"Execution record"}</strong><span>{receipt.backend?.toUpperCase()} VM</span></div>
+      <div className="receipt-flow">
+        <span><b>01</b> Found {receipt.source?.name||data.context.name}</span>
+        <span><b>02</b> Computed in isolation</span>
+        <span><b>03</b> {receipt.deletionVerified?"VM removed":"Cleanup reported"}</span>
+        <span><b>04</b> Result stays with you</span>
+      </div>
+      <details><summary>Execution details</summary>
+        <p>{receipt.reason||"Read-only computation from this workspace."}</p>
+        <p>Worker <code>{receipt.worker}</code>{receipt.resources&&<> · {receipt.resources.vcpus} CPU · {receipt.resources.memoryMB} MB RAM · {receipt.resources.diskGB} GB temporary disk</>}</p>
+        <p>Fields: {receipt.fields?.join(", ")}</p>
+        <ol>{receipt.events.map((event,i)=><li key={i}><time>{new Date(event.at).toLocaleTimeString()}</time> {event.phase}</li>)}</ol>
+      </details>
+    </section>}
     {error&&<p role="alert">{error}</p>}
     {pending.map(t=><section className="app-task" key={t.id}>
       <strong>{t.intent}</strong><p>{t.status==="approval"?"Review this request before the worker runs.":t.status==="running"?"Working in a disposable environment…":"Preparing your app…"}</p>

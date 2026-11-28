@@ -2,15 +2,19 @@
 
 Context OS boots Omarchy into a workspace of durable contexts. A context owns its records, approvals, generated capabilities, saved views, photos and worker history. The desktop can start empty. Studio hours and Wedding weekend are ordinary sample packs in [the examples directory](../examples).
 
-## Prompt-first desktop preview
+## Global prompt desktop preview
 
-The development branch opens with **What would you like to do?** Type a prompt and press Enter. The OS uses the focused app's workspace, or the last active workspace, and shows the source in a small **Using…** hint. **Files & history** contains source selection, imports and workspace management.
+The development branch opens an OS-wide command bar with **What would you like to do?** Press **Super + Shift + Space** from any app, type a prompt and press Enter. Discovery searches all saved, nonempty workspaces independently of the focused app. Exact source names and categorical mentions narrow the metadata; the local model extracts required fields and topic qualifiers. Deterministic checks retain only sources meeting those requirements. Several matches produce a source chooser, and missing data produces an explanation. No worker starts for an unresolved choice.
 
-A new launch prompt authorizes one validated, read-only data program against that source revision. It records the generated hash and projected fields in a scoped grant, then opens the resulting app window automatically. New launches start from the full record set; they do not inherit filters from the previous app. The explicit review path remains available in the editor, and image fitting still requires approval. If no data is available, the launcher asks for records or example data instead of inventing inputs. Automatic discovery across unrelated workspaces is not implemented.
+The prototype searches workspace names, record schemas and up to five categorical values per field. It does not crawl the filesystem, ingest email, join multiple workspaces or generate arbitrary executable applications. Small-model routing can still miss unfamiliar phrasing. The catalog is bounded; naming a workspace is available when the catalog is too large. **Files & history** opens source management.
+
+A new launch prompt authorizes one validated, read-only data program against the discovered source revision. The route expires after ten minutes, rejects sources outside its candidates, checks the source revision before execution, and creates at most one task. It records the generated hash and projected fields in a scoped grant, then opens the resulting app window automatically. New launches start from the full record set; they do not inherit filters from the previous app. The explicit review path remains available in the editor, and image fitting still requires approval.
+
+The launcher shows live worker events from the provider: creation, readiness, computation and deletion. Mola deletion is verified with a subsequent absent-machine response. The offline QEMU provider reports process exit and temporary-directory cleanup. A saved app carries the worker identity, resources, projected fields and timestamped lifecycle receipt. The computation VM is transient; the app window, saved result and context remain on the durable state volume. These changes are a source/live preview; the existing 0.3.0 release assets have not been replaced.
 
 ## Desktop apps
 
-The GTK launcher is a native desktop process. Open it with the Context OS panel entry or Super + Shift + Space. Choose or create a context, describe an app, then approve the generated request. A completed capability opens automatically in its own Chromium app-mode window, without browser navigation. Hyprland owns the windows and creates a named workspace for each context.
+The GTK launcher is a native desktop process. Open it with the Context OS panel entry or Super + Shift + Space. Describe an app in the global bar; choose a source only if discovery is ambiguous. A completed capability opens automatically in its own Chromium app-mode window, without browser navigation. Hyprland owns the windows and creates a named workspace for each context.
 
 Each app URL is scoped to both its context and capability hash. Its saved result remains visible when another capability runs. Context records and saved choices are shared within that context; an event stream updates the launcher and open windows after committed changes. The desktop session on the state disk remembers which apps to restore when returning to a context. Reopening an already open app focuses its existing window.
 
@@ -97,3 +101,5 @@ python3 platform/tests/acceptance.py --resume --evidence /tmp/context-qa.json
 This release implements bounded data programs and local photo fitting. Open-ended program synthesis, email ingestion, general-purpose research agents, multi-user isolation and unattended scheduling are future work. The existing 0.1 state file can be attached to a 0.2 guest. Its contexts, records, choices, active wardrobe result and fitting images are imported on first open. Earlier revisions and run logs are retained in their original tables.
 
 Run the focused prompt-path checks with `python3 platform/tests/acceptance.py --prompt --evidence /tmp/context-prompt-qa.json`.
+
+Run the focused discovery checks with `python3 platform/tests/acceptance.py --discovery --evidence /tmp/context-discovery-qa.json`. They cover semantic source matching, ambiguity, missing data, route binding/idempotency, stale-source rejection and a saved result with verified worker cleanup.
